@@ -1,4 +1,5 @@
 import { GROUND, HEIGHT, HELI_X, TOWER_WIDTH, WIDTH, type World } from "./engine";
+import { drawExplosion, shake } from "./explosion";
 
 const SKYLINE = [90, 140, 70, 170, 110, 150, 80, 125];
 const SKYLINE_WIDTH = 60;
@@ -49,8 +50,8 @@ function drawHelicopter(ctx: CanvasRenderingContext2D, world: World, time: numbe
   ctx.lineTo(1, -16);
   ctx.stroke();
 
-  const main = world.crashed ? 0.6 : Math.cos(time * 45);
-  const tail = world.crashed ? 0.5 : time * 40;
+  const main = Math.cos(time * 45);
+  const tail = time * 40;
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.moveTo(1 - 28 * main, -16);
@@ -61,7 +62,17 @@ function drawHelicopter(ctx: CanvasRenderingContext2D, world: World, time: numbe
   ctx.restore();
 }
 
-export function draw(ctx: CanvasRenderingContext2D, world: World, time: number) {
+/** `crashAge`: segundos desde el choque. `calm`: sin sacudida ni destello, para quien pide menos movimiento. */
+export function draw(ctx: CanvasRenderingContext2D, world: World, time: number, crashAge: number, calm: boolean) {
+  ctx.save();
+  if (world.crashed && !calm && crashAge < 0.5) {
+    // Un poco de zoom para que la sacudida no enseñe los bordes.
+    const { x, y } = shake(crashAge);
+    ctx.translate(WIDTH / 2 + x, HEIGHT / 2 + y);
+    ctx.scale(1.05, 1.05);
+    ctx.translate(-WIDTH / 2, -HEIGHT / 2);
+  }
+
   const sky = ctx.createLinearGradient(0, 0, 0, HEIGHT);
   sky.addColorStop(0, "#111a3a");
   sky.addColorStop(0.65, "#5b3a6e");
@@ -90,5 +101,12 @@ export function draw(ctx: CanvasRenderingContext2D, world: World, time: number) 
   ctx.fillStyle = "#fcd34d";
   for (let x = -(world.distance % 40); x < WIDTH; x += 40) ctx.fillRect(x, GROUND + 14, 20, 3);
 
-  drawHelicopter(ctx, world, time);
+  if (world.crashed) drawExplosion(ctx, HELI_X, world.y, crashAge);
+  else drawHelicopter(ctx, world, time);
+  ctx.restore();
+
+  if (world.crashed && !calm && crashAge < 0.07) {
+    ctx.fillStyle = "rgba(255, 255, 255, 0.75)";
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  }
 }
