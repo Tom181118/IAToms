@@ -2,20 +2,21 @@
 
 import { Volume2, VolumeX } from "lucide-react";
 import { Press_Start_2P } from "next/font/google";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Leaderboard } from "@/shared/games/leaderboard";
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
+import { type InstallPrompt, isInstalled, type Platform, platformOf } from "@/shared/install";
 import { CoinIcon } from "./coin-icon";
 import { addCoins, coinsFor } from "./coins";
 import { draw } from "./draw";
 import { clearTowers, createWorld, DEFAULT_HITBOX, lift, revive, STEP, step } from "./engine";
 import { EXPLOSION_SECONDS } from "./explosion";
+import { InstallScreen } from "./install-screen";
 import { type Level, levels, readLevel, saveLevel } from "./levels";
-import { LevelsScreen, MenuScreen, PixelButton, ShopScreen } from "./menu";
+import { LevelsScreen, MenuScreen, PixelButton, RankingScreen, ShopScreen } from "./menu";
 import { PowerIcon } from "./power-icon";
 import { buyPowerUp, CLEAR_SECONDS, EMPTY_STOCK, type PowerUp, spendPowerUp } from "./powerups";
 import { drawAirport, drawHangar } from "./scenes";
 import { type Garage, readGarage, spendShip, takeShip } from "./shop";
-import { SCREEN_HEIGHT, SCREEN_WIDTH } from "./sky";
+import { marginsFor, MAX_BOTTOM, MAX_TOP, SCREEN_HEIGHT, SCREEN_WIDTH } from "./sky";
 import { createSound, type Sound } from "./sound";
 import { shipFor, type Vehicle, vehicles } from "./vehicles";
 
@@ -23,10 +24,17 @@ const pixelFont = Press_Start_2P({ weight: "400", subsets: ["latin"] });
 
 const MUTED_KEY = "helicoptero:muted";
 
-type Screen = "menu" | "shop" | "levels";
+const INVITED_KEY = "helicoptero:invited";
+
+const SCREENS = ["menu", "shop", "levels", "ranking", "install"] as const;
+type Screen = (typeof SCREENS)[number];
 type Phase = Screen | "ready" | "playing" | "exploding" | "over";
 
+const isScreen = (phase: Phase): phase is Screen => SCREENS.some((screen) => screen === phase);
+
 export function Game() {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const marginRef = useRef({ top: 0, bottom: 0 });
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const levelRef = useRef(levels[0]);
   const [level, setLevel] = useState(levels[0]);
@@ -50,6 +58,13 @@ export function Game() {
   /** Nave de la partida actual. Al despegar se gasta, así que ya no coincide con la del garaje. */
   const shipRef = useRef(vehicles[0]);
   const [startShip, setStartShip] = useState(vehicles[0]);
+
+  /** Pantalla a la que vuelve el ranking. */
+  const [rankingFrom, setRankingFrom] = useState<"menu" | "over">("menu");
+  const [platform, setPlatform] = useState<Platform>("other");
+  const [canInstall, setCanInstall] = useState(false);
+  const [canFullscreen, setCanFullscreen] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(null);
 
   const refreshGarage = useCallback(() => setGarage(readGarage(localStorage, levelRef.current)), []);
 
@@ -83,6 +98,63 @@ export function Game() {
     };
   }, [refreshGarage, resetGame]);
 
+  useEffect(() => {
+    const stage = stageRef.current;
+    const canvas = canvasRef.current;
+    if (!stage || !canvas) return;
+    // La zona de juego es igual en todas las pantallas; en las altas se ve más cielo y más suelo.
+    const observer = new ResizeObserver(() => {
+      const unit = stage.clientWidth / SCREEN_WIDTH;
+      const margin = marginsFor(Math.ceil(stage.clientHeight / unit));
+      const height = SCREEN_HEIGHT + margin.top + margin.bottom;
+      marginRef.current = margin;
+      if (canvas.height !== height) canvas.height = height;
+    });
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (isInstalled()) return;
+    const found = platformOf(navigator);
+    setPlatform(found);
+    setCanInstall(found !== "other");
+    setCanFullscreen(document.fullscreenEnabled);
+    if (found !== "other" && !localStorage.getItem(INVITED_KEY)) {
+      localStorage.setItem(INVITED_KEY, "1");
+      phaseRef.current = "install";
+      setPhase("install");
+    }
+    const onPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as InstallPrompt);
+      setCanInstall(true);
+    };
+    const onInstalled = () => {
+      setInstallPrompt(null);
+      setCanInstall(false);
+    };
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onPrompt);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
+
+  async function install() {
+    await installPrompt?.prompt();
+    // Chrome solo deja usar cada aviso una vez.
+    setInstallPrompt(null);
+    goTo("menu");
+  }
+
+  function toggleFullscreen() {
+    // Si el navegador no quiere, se sigue jugando en la ventana.
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else document.documentElement.requestFullscreen().catch(() => {});
+  }
+
   function toggleMuted() {
     const next = !muted;
     setMuted(next);
@@ -104,6 +176,18 @@ export function Game() {
     resetGame();
     phaseRef.current = next;
     setPhase(next);
+  }
+
+  /** No reinicia la partida: desde el choque aún se puede volver y usar una vida. */
+  function showRanking(from: "menu" | "over") {
+    setRankingFrom(from);
+    phaseRef.current = "ranking";
+    setPhase("ranking");
+  }
+
+  function closeRanking() {
+    phaseRef.current = rankingFrom;
+    setPhase(rankingFrom);
   }
 
   function playLevel(next: Level) {
@@ -145,8 +229,7 @@ export function Game() {
   }
 
   const press = useCallback(() => {
-    const inMenu = phaseRef.current === "menu" || phaseRef.current === "shop" || phaseRef.current === "levels";
-    if (inMenu) return;
+    if (isScreen(phaseRef.current)) return;
     const sound = wakeSound();
     // Los toques durante la explosión se ignoran para no reiniciar sin querer.
     if (phaseRef.current === "exploding") return;
@@ -226,33 +309,39 @@ export function Game() {
         setPhase("over");
       }
 
-      if (phaseRef.current === "shop") drawHangar(ctx!, shipRef.current, now / 1000);
-      else if (phaseRef.current === "menu" || phaseRef.current === "levels") drawAirport(ctx!, levelRef.current, shipRef.current, now / 1000);
-      else draw(ctx!, world, levelRef.current, shipRef.current, now / 1000, crashAge, calm);
+      const { top, bottom } = marginRef.current;
+      if (phaseRef.current === "shop") drawHangar(ctx!, top + bottom, shipRef.current, now / 1000);
+      else if (isScreen(phaseRef.current)) drawAirport(ctx!, top, levelRef.current, shipRef.current, now / 1000);
+      else draw(ctx!, top, world, levelRef.current, shipRef.current, now / 1000, crashAge, calm);
       frame = requestAnimationFrame(loop);
     }
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  const inMenu = phase === "menu" || phase === "shop" || phase === "levels";
+  const inMenu = isScreen(phase);
 
   return (
-    <>
+    <main
+      onPointerDown={press}
+      // En móvil el audio solo se desbloquea al levantar el dedo.
+      onPointerUp={() => soundRef.current?.unlock()}
+      className={`${pixelFont.className} [container-type:size] fixed inset-0 grid cursor-pointer touch-none place-items-center overflow-hidden overscroll-none bg-black text-center text-white select-none [-webkit-touch-callout:none] [text-shadow:1.5px_0_#000,-1.5px_0_#000,0_1.5px_#000,0_-1.5px_#000,1.5px_1.5px_#000,-1.5px_1.5px_#000,1.5px_-1.5px_#000,-1.5px_-1.5px_#000]`}
+    >
       <div
-        onPointerDown={press}
-        // En móvil el audio solo se desbloquea al levantar el dedo.
-        onPointerUp={() => soundRef.current?.unlock()}
-        className={`${pixelFont.className} relative mx-auto w-[min(100%,46dvh)] min-w-60 cursor-pointer touch-none overflow-hidden border-4 border-white text-center text-white select-none [text-shadow:1.5px_0_#000,-1.5px_0_#000,0_1.5px_#000,0_-1.5px_#000,1.5px_1.5px_#000,-1.5px_1.5px_#000,1.5px_-1.5px_#000,-1.5px_-1.5px_#000]`}
+        ref={stageRef}
+        style={{ "--unit": `min(100cqw / ${SCREEN_WIDTH}, 100cqh / ${SCREEN_HEIGHT})`, "--rows": SCREEN_HEIGHT + MAX_TOP + MAX_BOTTOM } as CSSProperties}
+        className="relative h-[min(100cqh,var(--unit)*var(--rows))] w-[calc(var(--unit)*180)] overflow-hidden"
       >
         <canvas
           ref={canvasRef}
           width={SCREEN_WIDTH}
           height={SCREEN_HEIGHT}
-          className="block aspect-[9/14] w-full [image-rendering:pixelated]"
+          className="block h-auto w-full [image-rendering:pixelated]"
           role="img"
           aria-label="Helicóptero volando entre obstáculos"
         />
+        <div className="absolute inset-x-0 top-[env(safe-area-inset-top)] bottom-[env(safe-area-inset-bottom)]">
         {!inMenu && (
           <>
             <p data-testid="score" className="absolute inset-x-0 top-4 text-3xl">
@@ -262,7 +351,25 @@ export function Game() {
           </>
         )}
         {phase === "menu" && (
-          <MenuScreen onPlay={() => goTo("ready")} onShop={() => goTo("shop")} onLevels={() => goTo("levels")} />
+          <MenuScreen
+            onPlay={() => goTo("ready")}
+            onShop={() => goTo("shop")}
+            onLevels={() => goTo("levels")}
+            onRanking={() => showRanking("menu")}
+            extra={
+              canInstall
+                ? { label: "Instalar", onClick: () => goTo("install") }
+                : canFullscreen
+                  ? { label: "Ampliar", onClick: toggleFullscreen }
+                  : null
+            }
+          />
+        )}
+        {phase === "install" && (
+          <InstallScreen platform={platform} onInstall={installPrompt ? install : undefined} onDone={() => goTo("menu")} />
+        )}
+        {phase === "ranking" && (
+          <RankingScreen score={rankingFrom === "over" && score > 0 ? score : null} onBack={closeRanking} />
         )}
         {phase === "shop" && (
           <ShopScreen
@@ -289,7 +396,7 @@ export function Game() {
               removeTowers();
               if (event.detail > 0) event.currentTarget.blur();
             }}
-            className="absolute bottom-2 left-2 flex min-h-12 items-center gap-1 border-2 px-2"
+            className="absolute bottom-3 left-3 flex min-h-12 items-center gap-1 border-2 px-2"
           >
             <PowerIcon id="clear" />
             {garage.stock.clear}
@@ -311,6 +418,7 @@ export function Game() {
                   <PowerIcon id="life" className="size-4" /> Usar vida ({garage.stock.life})
                 </PixelButton>
               )}
+              <PixelButton onClick={() => showRanking("over")}>{score > 0 ? "Guardar puntaje" : "Ranking"}</PixelButton>
               <PixelButton onClick={() => goTo("menu")}>Menú</PixelButton>
             </div>
           </div>
@@ -328,8 +436,8 @@ export function Game() {
         >
           {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
         </button>
+        </div>
       </div>
-      <Leaderboard game="helicoptero" score={phase === "over" && score > 0 ? score : null} />
-    </>
+    </main>
   );
 }

@@ -96,10 +96,10 @@ function drawOvergrowth(rect: Rect) {
 const parkedY = ({ rows, center }: Vehicle, floor: number) => floor - (rows.length - center.y);
 
 /** Pantalla de inicio: la nave elegida espera en la pista del aeropuerto, que cambia con el nivel. */
-export function drawAirport(ctx: CanvasRenderingContext2D, level: Level, ship: Vehicle, time: number) {
+export function drawAirport(ctx: CanvasRenderingContext2D, top: number, level: Level, ship: Vehicle, time: number) {
   const frame = Math.floor(time * 20);
   const rect = painter(ctx);
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.setTransform(1, 0, 0, 1, 0, top);
   drawSky(ctx, DUSK, frame);
   drawMoon(ctx, 38, 48);
   const inJungle = level.id === "selva";
@@ -127,15 +127,15 @@ export function drawAirport(ctx: CanvasRenderingContext2D, level: Level, ship: V
 
 const FLOOR_Y = 212;
 
-/** Tienda: hangar con la nave elegida en exposición. */
-export function drawHangar(ctx: CanvasRenderingContext2D, ship: Vehicle, time: number) {
+/** Tienda: hangar con la nave elegida en exposición. `extra`: filas de más en pantallas altas; se las queda la pared, entre el techo y el suelo. */
+export function drawHangar(ctx: CanvasRenderingContext2D, extra: number, ship: Vehicle, time: number) {
   const frame = Math.floor(time * 20);
   const rect = painter(ctx);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 
   // Pared de chapa ondulada.
-  rect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, COLORS.slateDark);
-  for (let x = 0; x < SCREEN_WIDTH; x += 6) rect(x, 0, 1, FLOOR_Y, COLORS.night);
+  rect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT + extra, COLORS.slateDark);
+  for (let x = 0; x < SCREEN_WIDTH; x += 6) rect(x, 0, 1, FLOOR_Y + extra, COLORS.night);
 
   // Techo en arco: noche por fuera, viga por dentro.
   for (let x = 0; x < SCREEN_WIDTH; x += 2) {
@@ -150,7 +150,8 @@ export function drawHangar(ctx: CanvasRenderingContext2D, ship: Vehicle, time: n
   rect(0, 38, SCREEN_WIDTH, 1, COLORS.black);
   for (let x = 0; x < SCREEN_WIDTH; x++) rect(x, 26 + Math.abs((x % 20) - 10), 1, 1, COLORS.gray);
 
-  // Suelo con banda de seguridad.
+  // Suelo con banda de seguridad, pegado al borde de abajo.
+  ctx.setTransform(1, 0, 0, 1, 0, extra);
   rect(0, FLOOR_Y, SCREEN_WIDTH, SCREEN_HEIGHT - FLOOR_Y, COLORS.steel);
   rect(0, FLOOR_Y, SCREEN_WIDTH, 4, COLORS.black);
   for (let x = 0; x < SCREEN_WIDTH; x += 8) {

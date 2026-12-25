@@ -4,7 +4,8 @@ import { drawJungle, drawOverhang } from "./jungle";
 import type { Level } from "./levels";
 import { drawObstacle } from "./obstacles";
 import {
-  BLEED,
+  BLEED_BOTTOM,
+  BLEED_TOP,
   drawClouds,
   drawSky,
   drawSunAndMoon,
@@ -36,35 +37,57 @@ function drawSkyline(ctx: CanvasRenderingContext2D, sky: Sky, distance: number) 
   }
 }
 
+/** Bloques sueltos que pasan con el suelo, para que la tierra de abajo no quede lisa. */
+function drawSpecks(ctx: CanvasRenderingContext2D, distance: number, from: number, colors: string[]) {
+  const scroll = toScreen(distance);
+  const first = Math.floor(scroll / 15);
+  for (let i = first - 1; i <= first + SCREEN_WIDTH / 15 + 1; i++) {
+    for (let row = 0; row < 8; row++) {
+      const pick = (i * 7 + row * 13 + ((i * row) % 5)) % 11;
+      if (pick > 5) continue;
+      ctx.fillStyle = colors[pick % colors.length];
+      ctx.fillRect(i * 15 - scroll + ((pick * 5) % 9), from + row * 14 + pick, 3 + (pick % 4), 2 + (pick % 2));
+    }
+  }
+}
+
 function drawGrass(ctx: CanvasRenderingContext2D, distance: number) {
   ctx.fillStyle = COLORS.brown;
-  ctx.fillRect(0, GROUND_Y, SCREEN_WIDTH, SCREEN_HEIGHT - GROUND_Y + BLEED);
+  ctx.fillRect(0, GROUND_Y, SCREEN_WIDTH, SCREEN_HEIGHT - GROUND_Y + BLEED_BOTTOM);
+  ctx.fillStyle = "#382000";
+  ctx.fillRect(0, GROUND_Y + 34, SCREEN_WIDTH, SCREEN_HEIGHT + BLEED_BOTTOM);
+  drawSpecks(ctx, distance, GROUND_Y + 16, [COLORS.bronze, "#201000", "#704010"]);
   ctx.fillStyle = COLORS.black;
   ctx.fillRect(0, GROUND_Y, SCREEN_WIDTH, 1);
   ctx.fillStyle = COLORS.leaf;
-  ctx.fillRect(0, GROUND_Y + 1, SCREEN_WIDTH, 4);
+  ctx.fillRect(0, GROUND_Y + 1, SCREEN_WIDTH, 5);
   for (let x = -(toScreen(distance) % 12); x < SCREEN_WIDTH; x += 12) {
     ctx.fillStyle = COLORS.leafLight;
     ctx.fillRect(x, GROUND_Y + 1, 5, 1);
     ctx.fillStyle = COLORS.leaf;
-    ctx.fillRect(x + 3, GROUND_Y + 5, 4, 2);
-    ctx.fillStyle = COLORS.bronze;
-    ctx.fillRect(x + 8, GROUND_Y + 10, 2, 1);
+    ctx.fillRect(x + 3, GROUND_Y + 6, 4, 3);
+    ctx.fillStyle = COLORS.leafDark;
+    ctx.fillRect(x + 8, GROUND_Y + 5, 3, 3);
   }
 }
 
 function drawGround(ctx: CanvasRenderingContext2D, distance: number) {
+  ctx.fillStyle = COLORS.brickDark;
+  ctx.fillRect(0, GROUND_Y, SCREEN_WIDTH, SCREEN_HEIGHT - GROUND_Y + BLEED_BOTTOM);
+  drawSpecks(ctx, distance, GROUND_Y + 32, [COLORS.brick, COLORS.night]);
   ctx.fillStyle = COLORS.black;
-  ctx.fillRect(0, GROUND_Y, SCREEN_WIDTH, SCREEN_HEIGHT - GROUND_Y + BLEED);
+  ctx.fillRect(0, GROUND_Y, SCREEN_WIDTH, 24);
   ctx.fillStyle = COLORS.steel;
   ctx.fillRect(0, GROUND_Y + 1, SCREEN_WIDTH, 2);
+  ctx.fillRect(0, GROUND_Y + 22, SCREEN_WIDTH, 4);
   ctx.fillStyle = COLORS.yellow;
-  for (let x = -(toScreen(distance) % 20); x < SCREEN_WIDTH; x += 20) ctx.fillRect(x, GROUND_Y + 8, 10, 2);
+  for (let x = -(toScreen(distance) % 20); x < SCREEN_WIDTH; x += 20) ctx.fillRect(x, GROUND_Y + 11, 10, 2);
 }
 
-/** `start`: nave con la que se empezó. `crashAge`: segundos desde el choque. `calm`: sin sacudida ni destello, para quien pide menos movimiento. */
+/** `top`: filas visibles por encima de la zona de juego. `start`: nave con la que se empezó. `crashAge`: segundos desde el choque. `calm`: sin sacudida ni destello, para quien pide menos movimiento. */
 export function draw(
   ctx: CanvasRenderingContext2D,
+  top: number,
   world: World,
   level: Level,
   start: Vehicle,
@@ -73,7 +96,7 @@ export function draw(
   calm: boolean,
 ) {
   const frame = Math.floor(time * 20);
-  ctx.setTransform(1, 0, 0, 1, 0, world.crashed && !calm ? shakeY(crashAge) : 0);
+  ctx.setTransform(1, 0, 0, 1, 0, top + (world.crashed && !calm ? shakeY(crashAge) : 0));
 
   const inJungle = level.id === "selva";
   const sky = skyAt(world.elapsed);
@@ -84,9 +107,9 @@ export function draw(
   else drawSkyline(ctx, sky, world.distance);
   for (const { kind, x, center, gap, removed } of world.towers) {
     if (removed) continue;
-    const top = toScreen(center - gap / 2);
+    const upper = toScreen(center - gap / 2);
     const bottom = toScreen(center + gap / 2);
-    drawObstacle(ctx, kind, toScreen(x), top, top + BLEED, -1, frame);
+    drawObstacle(ctx, kind, toScreen(x), upper, upper + BLEED_TOP, -1, frame);
     drawObstacle(ctx, kind, toScreen(x), bottom, GROUND_Y - bottom, 1, frame);
   }
   if (inJungle) {
@@ -101,7 +124,7 @@ export function draw(
     drawExplosion(ctx, x, y, crashAge, vehicle.debris);
     if (!calm && crashAge < 0.07) {
       ctx.fillStyle = COLORS.white;
-      ctx.fillRect(0, -BLEED, SCREEN_WIDTH, SCREEN_HEIGHT + BLEED * 2);
+      ctx.fillRect(0, -BLEED_TOP, SCREEN_WIDTH, SCREEN_HEIGHT + BLEED_TOP + BLEED_BOTTOM);
     }
   } else {
     const changing = world.sinceScore < 0.6 && shipFor(level.fleet, world.score - 1, start) !== vehicle;

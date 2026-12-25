@@ -13,7 +13,7 @@ import { type Cookware, cookwares, readOwned, readSelected, takeCookware } from 
 import { drawCoinGain, diner, drawGame, drawSprinkle, layoutFor, type Margin, panAt, SCREEN_HEIGHT, SCREEN_WIDTH } from "./draw";
 import { type Recipe, recipes } from "./eggs";
 import { act, canRevive, createEndlessWorld, createWorld, LEAVE_SECONDS, mostCooked, revive, STEP, step, type Verdict, type World } from "./engine";
-import { type InstallPrompt, isInstalled, type Platform, platformOf } from "./install";
+import { type InstallPrompt, isInstalled, type Platform, platformOf } from "@/shared/install";
 import { endlessTempo, LAST_LEVEL, levelConfig, newsFor, readUnlocked, unlockAfter } from "./levels";
 import { drawLoft, loft, prepareLoft } from "./loft";
 import { refundCookware } from "./refund";

@@ -1,4 +1,5 @@
 import { type ComponentProps, useEffect, useRef, useState } from "react";
+import { Leaderboard } from "@/shared/games/leaderboard";
 import { cn } from "@/shared/lib/cn";
 import { CoinIcon } from "./coin-icon";
 import { type Level, levels } from "./levels";
@@ -22,15 +23,49 @@ export function PixelButton({ className, ...props }: ComponentProps<"button">) {
   );
 }
 
-export function MenuScreen({ onPlay, onShop, onLevels }: { onPlay: () => void; onShop: () => void; onLevels: () => void }) {
+export function MenuScreen({
+  onPlay,
+  onShop,
+  onLevels,
+  onRanking,
+  extra,
+}: {
+  onPlay: () => void;
+  onShop: () => void;
+  onLevels: () => void;
+  onRanking: () => void;
+  /** Instalar o pantalla completa, según lo que permita el navegador. */
+  extra: { label: string; onClick: () => void } | null;
+}) {
   return (
-    <div className="absolute inset-0 flex flex-col justify-between px-6 pt-[37%] pb-2">
-      <h2 className="text-lg text-[#f8b800]">Helicóptero</h2>
+    <div className="absolute inset-0 flex flex-col justify-between px-6 pt-[30%] pb-3">
+      <h1 className="text-xl text-[#f8b800]">Helicóptero</h1>
       <nav className="grid gap-1.5" aria-label="Menú del juego">
         <PixelButton onClick={onPlay}>Inicio</PixelButton>
         <PixelButton onClick={onShop}>Tienda</PixelButton>
         <PixelButton onClick={onLevels}>Niveles</PixelButton>
+        <div className={cn("grid gap-1.5", extra && "grid-cols-2")}>
+          <PixelButton className="px-1 text-[10px]" onClick={onRanking}>Ranking</PixelButton>
+          {extra && <PixelButton className="px-1 text-[10px]" onClick={extra.onClick}>{extra.label}</PixelButton>}
+        </div>
       </nav>
+    </div>
+  );
+}
+
+/** Oscurece también las franjas de la muesca y del borde de abajo. */
+const DIMMED = "absolute inset-0 isolate flex flex-col gap-3 px-4 pt-16 pb-2 before:absolute before:-inset-24 before:-z-10 before:bg-black/75";
+
+export function RankingScreen({ score, onBack }: { score: number | null; onBack: () => void }) {
+  return (
+    <div className={DIMMED}>
+      <div
+        onPointerDown={(event) => event.stopPropagation()}
+        className="min-h-0 flex-1 touch-pan-y overflow-y-auto text-left text-[10px] leading-5 [--color-accent:#f8b800] [--color-bg:#000] [--color-line:#fff] [--color-muted:#bcbcbc] [--color-panel:#000] [&_*]:rounded-none [&_h2]:text-center [&_h2]:text-sm [&_input]:min-w-0 [&_input]:text-base"
+      >
+        <Leaderboard game="helicoptero" score={score} />
+      </div>
+      <PixelButton className="shrink-0" onClick={onBack}>Volver</PixelButton>
     </div>
   );
 }
@@ -157,7 +192,7 @@ export function LevelsScreen({
   onBack: () => void;
 }) {
   return (
-    <div className="absolute inset-0 flex flex-col gap-3 bg-black/75 px-4 pt-16 pb-2">
+    <div className={DIMMED}>
       <h2 className="text-sm">Niveles</h2>
       <div className="grid flex-1 content-start gap-3">
         {levels.map((level, i) => (

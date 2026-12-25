@@ -5,8 +5,19 @@ import { COLORS } from "./sprites";
 export const PIXEL_SCALE = 2;
 export const SCREEN_WIDTH = WIDTH / PIXEL_SCALE;
 export const SCREEN_HEIGHT = HEIGHT / PIXEL_SCALE;
-/** Se dibuja de más arriba y abajo para que la sacudida no enseñe los bordes. */
-export const BLEED = 8;
+/** Lo que como mucho se ve por encima y por debajo de la zona de juego en pantallas altas. */
+export const MAX_TOP = 60;
+export const MAX_BOTTOM = 110;
+/** Se dibuja un poco más, para que la sacudida no enseñe los bordes. */
+export const BLEED_TOP = MAX_TOP + 8;
+export const BLEED_BOTTOM = MAX_BOTTOM + 8;
+
+/** Reparte las filas que sobran: algo de cielo arriba y más suelo abajo. */
+export function marginsFor(rows: number) {
+  const extra = Math.max(0, rows - SCREEN_HEIGHT);
+  const top = Math.min(MAX_TOP, Math.round(extra * 0.35));
+  return { top, bottom: Math.min(MAX_BOTTOM, extra - top) };
+}
 
 export type Sky = {
   /** Franjas del cielo, de arriba abajo. */
@@ -100,14 +111,14 @@ export function skyAt(elapsed: number): Sky {
   };
 }
 
-const BAND_Y = [-BLEED, 95, 165, 220];
-const STARS = Array.from({ length: 22 }, (_, i) => ({ x: (i * 67 + 11) % SCREEN_WIDTH, y: (i * 37 + 9) % 85 }));
+const BAND_Y = [-BLEED_TOP, 95, 165, 220];
+const STARS = Array.from({ length: 36 }, (_, i) => ({ x: (i * 67 + 11) % SCREEN_WIDTH, y: ((i * i * 31 + i * 17 + 9) % 145) - MAX_TOP }));
 
 export function drawSky(ctx: CanvasRenderingContext2D, sky: Sky, frame: number) {
   sky.bands.forEach((color, i) => {
     const y = BAND_Y[i];
     ctx.fillStyle = color;
-    ctx.fillRect(0, y, SCREEN_WIDTH, SCREEN_HEIGHT + BLEED - y);
+    ctx.fillRect(0, y, SCREEN_WIDTH, SCREEN_HEIGHT - y);
     if (i === 0) return;
     // Tramado: mezcla dos colores alternando píxeles, cada vez más separados.
     for (let row = 1; row <= 3; row++) {

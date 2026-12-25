@@ -1,5 +1,5 @@
 import { GROUND } from "./engine";
-import { mix, PIXEL_SCALE, SCREEN_WIDTH, type Sky } from "./sky";
+import { BLEED_TOP, mix, PIXEL_SCALE, SCREEN_WIDTH, type Sky } from "./sky";
 import { COLORS } from "./sprites";
 
 const GROUND_Y = GROUND / PIXEL_SCALE;
@@ -163,10 +163,11 @@ export function drawOverhang(ctx: CanvasRenderingContext2D, distance: number) {
     const x = i * 13 - scroll;
     const drop = 7 + ((((i * 7) % 5) + 5) % 5) * 2;
     ctx.fillStyle = "#0c3c1c";
-    ctx.fillRect(x - 1, -8, 15, drop + 5);
+    ctx.fillRect(x - 1, -BLEED_TOP, 15, drop + BLEED_TOP - 3);
     ctx.fillRect(x + 2, drop - 3, 9, 4);
     ctx.fillStyle = "#1c6428";
     ctx.fillRect(x + 2, drop - 5, 6, 2);
+    for (let row = 1; row < 6; row++) ctx.fillRect(x + ((((i * 5 + row * 3) % 9) + 9) % 9), drop - 5 - row * 11, 6, 2);
     if (i % 4 === 0) {
       ctx.fillStyle = "#0c3c1c";
       ctx.fillRect(x + 6, drop, 1, 16 + drop);
