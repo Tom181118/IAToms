@@ -17,9 +17,12 @@ const KEY: Record<string, string> = {
 type Point = { x: number; y: number };
 
 export type Vehicle = {
+  id: string;
   name: string;
   /** Puntos con los que aparece. Los puntos marcan la velocidad del juego. */
   from: number;
+  /** Monedas que cuesta en la tienda para empezar con ella. */
+  price: number;
   /** Un carácter por píxel; el punto es transparente. Siempre mirando a la derecha. */
   rows: string[];
   /** Píxel del dibujo que cae en el centro de la zona de choque (20 × 11). */
@@ -34,8 +37,10 @@ export type Vehicle = {
 
 export const vehicles: Vehicle[] = [
   {
+    id: "helicoptero",
     name: "Helicóptero",
     from: 0,
+    price: 0,
     center: { x: 18, y: 6 },
     rotor: { x: 0, y: -8 },
     tailRotor: { x: -18, y: -4 },
@@ -57,8 +62,10 @@ export const vehicles: Vehicle[] = [
     ],
   },
   {
+    id: "autogyro",
     name: "Autogyro",
     from: 8,
+    price: 10,
     center: { x: 19, y: 7 },
     rotor: { x: 0, y: -9 },
     propeller: { x: -8, y: -1 },
@@ -80,8 +87,10 @@ export const vehicles: Vehicle[] = [
     ],
   },
   {
+    id: "cessna",
     name: "Cessna",
     from: 20,
+    price: 25,
     center: { x: 18, y: 6 },
     propeller: { x: 11, y: 1 },
     debris: [COLORS.white, COLORS.red],
@@ -102,8 +111,10 @@ export const vehicles: Vehicle[] = [
     ],
   },
   {
+    id: "jet",
     name: "Jet privado",
     from: 35,
+    price: 50,
     center: { x: 18, y: 6 },
     debris: [COLORS.white, COLORS.steel],
     rows: [
@@ -123,8 +134,10 @@ export const vehicles: Vehicle[] = [
     ],
   },
   {
+    id: "f22",
     name: "F-22",
     from: 55,
+    price: 100,
     center: { x: 18, y: 6 },
     flame: { x: -18, y: 0 },
     debris: [COLORS.steel, COLORS.slate],
@@ -144,6 +157,12 @@ export const vehicles: Vehicle[] = [
 ];
 
 export const vehicleAt = (score: number) => vehicles.findLast((vehicle) => score >= vehicle.from) ?? vehicles[0];
+
+/** Nave que toca con ese puntaje si se empezó con `start`: nunca se cambia a una peor. */
+export function shipFor(score: number, start: Vehicle) {
+  const earned = vehicleAt(score);
+  return earned.from > start.from ? earned : start;
+}
 
 type Pixel = Point & { color: string };
 const pixels = new Map<Vehicle, Pixel[]>(

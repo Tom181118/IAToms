@@ -4,44 +4,44 @@ import { Volume2, VolumeX } from "lucide-react";
 import { Press_Start_2P } from "next/font/google";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Leaderboard } from "@/shared/games/leaderboard";
-import { addCoins, coinsFor, readCoins } from "./coins";
+import { CoinIcon } from "./coin-icon";
+import { addCoins, coinsFor } from "./coins";
 import { draw, SCREEN_HEIGHT, SCREEN_WIDTH } from "./draw";
 import { createWorld, lift, STEP, step } from "./engine";
 import { EXPLOSION_SECONDS } from "./explosion";
+import { LevelsScreen, MenuScreen, PixelButton, ShopScreen } from "./menu";
+import { type Garage, readGarage, takeShip } from "./shop";
 import { createSound, type Sound } from "./sound";
-import { vehicleAt } from "./vehicles";
+import { shipFor, type Vehicle, vehicles } from "./vehicles";
 
 const pixelFont = Press_Start_2P({ weight: "400", subsets: ["latin"] });
 
 const MUTED_KEY = "helicoptero:muted";
 
-type Phase = "ready" | "playing" | "exploding" | "over";
-
-function CoinIcon() {
-  return (
-    <svg viewBox="0 0 8 8" className="size-4" shapeRendering="crispEdges" aria-hidden="true">
-      <path fill="#0b0b14" d="M2 0h4v1h1v1h1v4h-1v1h-1v1h-4v-1h-1v-1h-1v-4h1v-1h1z" />
-      <path fill="#f8b800" d="M2 1h4v1h1v4h-1v1h-4v-1h-1v-4h1z" />
-      <path fill="#fcfcfc" d="M2 2h1v3h-1z" />
-      <path fill="#a86020" d="M4 2h1v4h-1z" />
-    </svg>
-  );
-}
+type Screen = "menu" | "shop" | "levels";
+type Phase = Screen | "ready" | "playing" | "exploding" | "over";
 
 export function Game() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef(createWorld());
-  const phaseRef = useRef<Phase>("ready");
+  const phaseRef = useRef<Phase>("menu");
   const crashedAt = useRef(0);
-  const [phase, setPhase] = useState<Phase>("ready");
+  const [phase, setPhase] = useState<Phase>("menu");
   const [score, setScore] = useState(0);
   const soundRef = useRef<Sound | null>(null);
   const [muted, setMuted] = useState(false);
-  const [coins, setCoins] = useState(0);
+  const [garage, setGarage] = useState<Garage>({ coins: 0, owned: [vehicles[0]], selected: vehicles[0] });
+  const shipRef = useRef(vehicles[0]);
+
+  const refreshGarage = useCallback(() => {
+    const next = readGarage(localStorage);
+    shipRef.current = next.selected;
+    setGarage(next);
+  }, []);
 
   useEffect(() => {
     setMuted(localStorage.getItem(MUTED_KEY) === "1");
-    setCoins(readCoins(localStorage));
+    refreshGarage();
     const onVisibility = () => (document.hidden ? soundRef.current?.pause() : soundRef.current?.unlock());
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
@@ -49,7 +49,7 @@ export function Game() {
       soundRef.current?.close();
       soundRef.current = null;
     };
-  }, []);
+  }, [refreshGarage]);
 
   function toggleMuted() {
     const next = !muted;
@@ -58,12 +58,33 @@ export function Game() {
     localStorage.setItem(MUTED_KEY, next ? "1" : "0");
   }
 
-  const press = useCallback(() => {
+  const wakeSound = useCallback(() => {
     if (!soundRef.current) {
       soundRef.current = createSound();
       soundRef.current.setMuted(muted);
     }
     soundRef.current.unlock();
+    return soundRef.current;
+  }, [muted]);
+
+  /** Va a una pantalla del menú, o a "ready" para esperar el primer toque. */
+  function goTo(next: Screen | "ready") {
+    worldRef.current = createWorld();
+    setScore(0);
+    phaseRef.current = next;
+    setPhase(next);
+  }
+
+  function chooseShip(ship: Vehicle) {
+    const result = takeShip(localStorage, ship);
+    if (result === "bought") wakeSound().upgrade();
+    refreshGarage();
+  }
+
+  const press = useCallback(() => {
+    const inMenu = phaseRef.current === "menu" || phaseRef.current === "shop" || phaseRef.current === "levels";
+    if (inMenu) return;
+    const sound = wakeSound();
     // Los toques durante la explosión se ignoran para no reiniciar sin querer.
     if (phaseRef.current === "exploding") return;
     if (phaseRef.current === "over") {
@@ -73,10 +94,10 @@ export function Game() {
     if (phaseRef.current !== "playing") {
       phaseRef.current = "playing";
       setPhase("playing");
-      soundRef.current.startMusic();
+      sound.startMusic();
     }
     lift(worldRef.current);
-  }, [muted]);
+  }, [wakeSound]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -110,8 +131,11 @@ export function Game() {
         const before = world.score;
         step(world);
         const earned = coinsFor(world.score) - coinsFor(before);
-        if (earned > 0) setCoins(addCoins(localStorage, earned));
-        if (vehicleAt(world.score) !== vehicleAt(before)) soundRef.current?.upgrade();
+        if (earned > 0) {
+          const coins = addCoins(localStorage, earned);
+          setGarage((garage) => ({ ...garage, coins }));
+        }
+        if (shipFor(world.score, shipRef.current) !== shipFor(before, shipRef.current)) soundRef.current?.upgrade();
         else if (earned > 0) soundRef.current?.coin();
       }
       if (phaseRef.current === "playing") {
@@ -129,12 +153,14 @@ export function Game() {
         setPhase("over");
       }
 
-      draw(ctx!, world, now / 1000, crashAge, calm);
+      draw(ctx!, world, shipRef.current, now / 1000, crashAge, calm);
       frame = requestAnimationFrame(loop);
     }
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
   }, []);
+
+  const inMenu = phase === "menu" || phase === "shop" || phase === "levels";
 
   return (
     <>
@@ -152,11 +178,22 @@ export function Game() {
           role="img"
           aria-label="Helicóptero volando entre obstáculos"
         />
-        <p className="absolute inset-x-0 top-4 text-3xl">{score}</p>
-        <p className="absolute inset-x-0 top-15 text-[10px]">{vehicleAt(score).name}</p>
-        <p className="absolute top-5 left-2 flex items-center gap-1 text-xs" aria-label={`${coins} monedas`}>
+        {!inMenu && (
+          <>
+            <p data-testid="score" className="absolute inset-x-0 top-4 text-3xl">
+              {score}
+            </p>
+            <p className="absolute inset-x-0 top-15 text-[10px]">{shipFor(score, garage.selected).name}</p>
+          </>
+        )}
+        {phase === "menu" && (
+          <MenuScreen onPlay={() => goTo("ready")} onShop={() => goTo("shop")} onLevels={() => goTo("levels")} />
+        )}
+        {phase === "shop" && <ShopScreen garage={garage} onChoose={chooseShip} onBack={() => goTo("menu")} />}
+        {phase === "levels" && <LevelsScreen onPlay={() => goTo("ready")} onBack={() => goTo("menu")} />}
+        <p className="absolute top-5 left-2 flex items-center gap-1 text-xs" aria-label={`${garage.coins} monedas`}>
           <CoinIcon />
-          {coins}
+          {garage.coins}
         </p>
         {phase === "ready" && (
           <p className="absolute inset-x-4 bottom-1/4 text-xs leading-6">Toca la pantalla o pulsa espacio para volar</p>
@@ -169,6 +206,7 @@ export function Game() {
                 <CoinIcon />+{coinsFor(score)} {coinsFor(score) === 1 ? "moneda" : "monedas"}
               </p>
               <p className="text-[10px] leading-5">Toca para volver a jugar</p>
+              <PixelButton onClick={() => goTo("menu")}>Menú</PixelButton>
             </div>
           </div>
         )}

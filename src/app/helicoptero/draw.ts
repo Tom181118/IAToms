@@ -2,7 +2,7 @@ import { GROUND, HEIGHT, HELI_X, WIDTH, type World } from "./engine";
 import { drawExplosion, shakeY } from "./explosion";
 import { drawObstacle } from "./obstacles";
 import { COLORS } from "./sprites";
-import { drawVehicle, vehicleAt } from "./vehicles";
+import { drawVehicle, shipFor, type Vehicle } from "./vehicles";
 
 /** Cada píxel de la pantalla de 8 bits equivale a 2 unidades del motor. */
 const PIXEL_SCALE = 2;
@@ -74,8 +74,15 @@ function drawGround(ctx: CanvasRenderingContext2D, distance: number) {
   for (let x = -(toScreen(distance) % 20); x < SCREEN_WIDTH; x += 20) ctx.fillRect(x, GROUND_Y + 8, 10, 2);
 }
 
-/** `crashAge`: segundos desde el choque. `calm`: sin sacudida ni destello, para quien pide menos movimiento. */
-export function draw(ctx: CanvasRenderingContext2D, world: World, time: number, crashAge: number, calm: boolean) {
+/** `start`: nave con la que se empezó. `crashAge`: segundos desde el choque. `calm`: sin sacudida ni destello, para quien pide menos movimiento. */
+export function draw(
+  ctx: CanvasRenderingContext2D,
+  world: World,
+  start: Vehicle,
+  time: number,
+  crashAge: number,
+  calm: boolean,
+) {
   const frame = Math.floor(time * 20);
   ctx.setTransform(1, 0, 0, 1, 0, world.crashed && !calm ? shakeY(crashAge) : 0);
 
@@ -91,7 +98,7 @@ export function draw(ctx: CanvasRenderingContext2D, world: World, time: number, 
 
   const x = toScreen(HELI_X);
   const y = toScreen(world.y);
-  const vehicle = vehicleAt(world.score);
+  const vehicle = shipFor(world.score, start);
   if (world.crashed) {
     drawExplosion(ctx, x, y, crashAge, vehicle.debris);
     if (!calm && crashAge < 0.07) {
@@ -99,7 +106,7 @@ export function draw(ctx: CanvasRenderingContext2D, world: World, time: number, 
       ctx.fillRect(0, -BLEED, SCREEN_WIDTH, SCREEN_HEIGHT + BLEED * 2);
     }
   } else {
-    const changing = world.score > 0 && world.score === vehicle.from && world.sinceScore < 0.6;
+    const changing = world.sinceScore < 0.6 && shipFor(world.score - 1, start) !== vehicle;
     const glow = changing && !calm && Math.floor(world.sinceScore * 10) % 2 === 0;
     drawVehicle(ctx, vehicle, x, y, world.velocity < -120 ? -1 : world.velocity > 220 ? 1 : 0, frame, glow);
   }
