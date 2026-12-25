@@ -15,3 +15,11 @@ export function earnCoins(store: Store, eggs: number) {
   store.setItem(COINS_KEY, String(total));
   return total;
 }
+
+/** Gasta monedas solo si alcanzan. */
+export function spendCoins(store: Store, price: number) {
+  const coins = readCoins(store);
+  if (coins < price) return false;
+  store.setItem(COINS_KEY, String(coins - price));
+  return true;
+}

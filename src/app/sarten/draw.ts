@@ -1,3 +1,4 @@
+import type { Cookware } from "./cookware";
 import { type Recipe, recipes, TONES, toneOf } from "./eggs";
 import { ACTION_SECONDS, ENTER_SECONDS, type Flame, isFailure, judge, LEAVE_SECONDS, LIVES, mostCooked, type Pan, type World } from "./engine";
 import { drawFeather, drawHen, type Mood } from "./hen";
@@ -167,7 +168,7 @@ function drawFlames(ctx: Ctx, { x: cx, y: cy, r }: Spot, flame: Flame, time: num
   }
 }
 
-function drawPan(ctx: Ctx, { x, y, r, handle }: Spot) {
+export function drawCookware(ctx: Ctx, { id, colors }: Cookware, { x, y, r, handle }: Pick<Spot, "x" | "y" | "r" | "handle">) {
   // `along` se aleja del centro; `across` es el grosor del mango.
   const bar = (color: string, along: number, across: number, length: number, thick: number) => {
     if (handle === "right") rect(ctx, color, x + along, y + across, length, thick);
@@ -179,18 +180,32 @@ function drawPan(ctx: Ctx, { x, y, r, handle }: Spot) {
   const length = Math.round(r * 1.2);
   bar(INK, r - 4, -half - 1, length + 2, thick + 2);
   bar("#7c7c8c", r - 4, -half + 1, 10, thick - 2);
-  // Mango forrado con tela de cuadros
-  bar("#d8402c", r + 6, -half, length - 9, thick);
-  for (let i = 0; i < length - 9; i += 6) bar("#f08c78", r + 6 + i, -half, Math.min(3, length - 9 - i), thick);
-  for (let j = -half; j <= half; j += 6) {
-    bar("#f08c78", r + 6, j, length - 9, Math.min(3, half - j + 1));
-    for (let i = 0; i < length - 9; i += 6) bar(PAPER, r + 6 + i, j, Math.min(3, length - 9 - i), Math.min(3, half - j + 1));
+  bar(colors.handle, r + 6, -half, length - 9, thick);
+  if (id === "hierro") {
+    // Mango forrado con tela de cuadros
+    for (let i = 0; i < length - 9; i += 6) bar(colors.stripe, r + 6 + i, -half, Math.min(3, length - 9 - i), thick);
+    for (let j = -half; j <= half; j += 6) {
+      bar(colors.stripe, r + 6, j, length - 9, Math.min(3, half - j + 1));
+      for (let i = 0; i < length - 9; i += 6) bar(PAPER, r + 6 + i, j, Math.min(3, length - 9 - i), Math.min(3, half - j + 1));
+    }
+  } else if (id === "profesional") {
+    // Remaches y filos dorados
+    bar(colors.stripe, r + 6, -half, length - 9, 1);
+    bar(colors.stripe, r + 6, half, length - 9, 1);
+    for (let i = 5; i < length - 11; i += 8) bar(colors.stripe, r + 6 + i, -1, 2, 3);
+  } else {
+    bar(colors.stripe, r + 6, -half + 1, length - 9, 2);
   }
   disc(ctx, INK, x, y, r);
-  disc(ctx, "#8c8c9c", x, y, r - 1);
-  disc(ctx, "#4c4c58", x, y, r - 3);
-  disc(ctx, "#18181f", x, y, r - 5);
-  disc(ctx, "#2c2c36", x, y, r - 7);
+  disc(ctx, colors.edge, x, y, r - 1);
+  disc(ctx, colors.rim, x, y, r - (r > 20 ? 3 : 2));
+  disc(ctx, colors.wall, x, y, r - (r > 20 ? 5 : 4));
+  disc(ctx, colors.floor, x, y, r - (r > 20 ? 7 : 5));
+  if (id === "acero" || id === "ceramica") {
+    // Brillo
+    const q = r - (r > 20 ? 12 : 8);
+    for (let d = 0; d < 4; d++) rect(ctx, colors.rim, x - q * 0.75 + d * 2, y - q * 0.55 - d * 2, 2, 2);
+  }
 }
 
 type Pose = {
@@ -357,7 +372,7 @@ export function drawGame(ctx: Ctx, world: World, plated: Recipe | null, time: nu
     // La sartén da un tirón al lanzar.
     const tossed = pan.phase === "leaving" || (pan.phase === "acting" && pan.recipe.id === "frito");
     const kick = tossed ? Math.round(Math.max(0, 1 - pan.phaseTime / 0.2) * 3) : 0;
-    drawPan(ctx, { ...spots[i], x: spots[i].x + kick });
+    drawCookware(ctx, world.cookware, { ...spots[i], x: spots[i].x + kick });
   });
   pans.forEach((pan, i) => drawGuide(ctx, spots[i].guide, pan));
   // Lo que vuela se dibuja al final, por encima de las demás sartenes.
@@ -380,14 +395,14 @@ export function drawCoinGain(ctx: Ctx, age: number) {
 }
 
 /** Portada: una sartén que va haciendo cada receta. */
-export function drawTitle(ctx: Ctx, time: number) {
+export function drawTitle(ctx: Ctx, cookware: Cookware, time: number) {
   const spots = layoutFor(1);
   drawFloor(ctx);
   drawHen(ctx, 23, 23, Math.floor(time / 2.4) % 2 ? "happy" : "calm", 1, time);
   drawPaper(ctx, 52, 0, 86, 41);
   drawStove(ctx, spots, [2]);
   drawFlames(ctx, spots[0], 2, time);
-  drawPan(ctx, spots[0]);
+  drawCookware(ctx, cookware, spots[0]);
   const cycle = time / 2.4;
   const recipe = recipes[Math.floor(cycle) % recipes.length];
   const t = (cycle % 1) * 3 - 1;

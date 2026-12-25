@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { cookwares } from "./cookware";
 import { panAt } from "./draw";
 import { recipes, toneOf } from "./eggs";
 import { act, createWorld, judge, LIVES, mostCooked, pointsFor, STEP, step, type World } from "./engine";
@@ -63,7 +64,7 @@ test("sin tocar, todo se quema y se pierde el nivel", () => {
 });
 
 test.each(levels)("el nivel %i se puede superar sin fallos", (level) => {
-  const world = createWorld(level, 0, half);
+  const world = createWorld(level, 0, cookwares[0], half);
   run(world, (w) => {
     w.pans.forEach((pan, i) => pan.cooked >= 0.68 && act(w, i));
     return w.status !== "playing";
@@ -77,7 +78,7 @@ test("siempre queda margen para acertar", () => {
 });
 
 test("la tecla única elige la sartén más hecha", () => {
-  const world = createWorld(16, 0, half);
+  const world = createWorld(16, 0, cookwares[0], half);
   run(world, (w) => w.pans.every((pan) => pan.phase === "cooking"));
   world.pans[2].cooked = 0.95;
   expect(mostCooked(world)).toBe(2);

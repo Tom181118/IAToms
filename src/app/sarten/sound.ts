@@ -164,6 +164,11 @@ export function createSound() {
       tone(master, "square", 988, 988, at, 0.07, 0.09);
       tone(master, "square", 1319, 1319, at + 0.07, 0.22, 0.09);
     },
+    /** Caja registradora. */
+    buy() {
+      melody(["G5", "C6", "E6"], 0.07, 0.18);
+      noise(master, ctx.currentTime, 0.06, 0.2);
+    },
     win() {
       melody(["C5", "E5", "G5", "C6", "G5", "C6"], 0.1, 0.2);
     },

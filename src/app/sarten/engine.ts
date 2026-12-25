@@ -1,3 +1,4 @@
+import { type Cookware, cookwares } from "./cookware";
 import type { Recipe } from "./eggs";
 import { type Level, levelConfig } from "./levels";
 
@@ -34,6 +35,7 @@ export type Pan = {
 export type World = {
   level: number;
   config: Level;
+  cookware: Cookware;
   pans: Pan[];
   score: number;
   lives: number;
@@ -45,11 +47,12 @@ export type World = {
 
 const pick = <T>(items: readonly T[], random: () => number) => items[Math.min(Math.floor(random() * items.length), items.length - 1)];
 
-export function createWorld(level = 1, score = 0, random: () => number = Math.random): World {
+export function createWorld(level = 1, score = 0, cookware = cookwares[0], random: () => number = Math.random): World {
   const config = levelConfig(level);
   return {
     level,
     config,
+    cookware,
     pans: Array.from({ length: config.pans }, (_, i): Pan => ({
       // El primer huevo es siempre de la receta más nueva.
       recipe: i === 0 ? config.recipes[config.recipes.length - 1] : pick(config.recipes, random),
@@ -80,6 +83,13 @@ export const isFailure = (verdict: Verdict | null) => verdict === "raw" || verdi
 /** Un perfecto vale 2, y cada perfecto seguido suma 1 más, hasta 5. */
 export const pointsFor = (verdict: Verdict, streak: number) =>
   verdict === "perfect" ? Math.min(5, 1 + streak) : verdict === "good" ? 1 : 0;
+
+/** Avance por segundo. La sartén acelera hasta el punto perfecto y luego lo alarga; después, todo va a ritmo normal. */
+function cookingRate({ config, cookware }: World, pan: Pan) {
+  const base = FLAME_SPEED[pan.flame] / config.seconds;
+  if (pan.cooked < config.perfect[0]) return base * cookware.speed;
+  return pan.cooked <= config.perfect[1] ? base / cookware.hold : base;
+}
 
 /** El nivel ya está decidido y solo falta que termine la última animación. */
 const decided = (world: World) => world.lives <= 0 || world.served >= world.config.goal;
@@ -142,7 +152,7 @@ function stepPan(world: World, pan: Pan, random: () => number): StepEvent | null
       pan.flame = pick(([1, 2, 3] as const).filter((flame) => flame !== pan.flame), random);
       pan.flameFor = 3 + random() * 3;
     }
-    pan.cooked = Math.min(1, pan.cooked + (FLAME_SPEED[pan.flame] / world.config.seconds) * STEP);
+    pan.cooked = Math.min(1, pan.cooked + cookingRate(world, pan) * STEP);
     if (pan.cooked < 1) return null;
     resolve(world, pan, "burnt");
     return "burnt";

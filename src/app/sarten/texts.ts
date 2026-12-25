@@ -1,3 +1,4 @@
+import type { Cookware } from "./cookware";
 import type { Recipe } from "./eggs";
 import type { Verdict } from "./engine";
 import type { News } from "./levels";
@@ -43,6 +44,14 @@ const es = {
   wonLevel: (level: number) => `Nivel ${level} superado`,
   points: (score: number) => `${score} ${score === 1 ? "punto" : "puntos"}`,
   coins: (count: number) => `${count} ${count === 1 ? "moneda" : "monedas"}`,
+  shop: "Tienda",
+  shopTip: "Lo que compras es para siempre",
+  cookware: { hierro: "Hierro", acero: "Acero", ceramica: "Cerámica", profesional: "Profesional" } as Record<Cookware["id"], string>,
+  basicPan: "La sartén de siempre",
+  faster: (percent: number) => `Cocina ${percent}% más rápido`,
+  longer: (times: number) => `Perfecto dura x${times.toLocaleString("es")}`,
+  use: "Usar",
+  inUse: "En uso",
   next: "Siguiente comanda",
   finished: "¡Cocina maestra!",
   finishedDetail: "Doña Clueca está orgullosa de ti",
@@ -107,6 +116,14 @@ const en: Texts = {
   wonLevel: (level) => `Level ${level} complete`,
   points: (score) => `${score} ${score === 1 ? "point" : "points"}`,
   coins: (count) => `${count} ${count === 1 ? "coin" : "coins"}`,
+  shop: "Shop",
+  shopTip: "What you buy is yours forever",
+  cookware: { hierro: "Iron", acero: "Steel", ceramica: "Ceramic", profesional: "Professional" },
+  basicPan: "The trusty old pan",
+  faster: (percent) => `Cooks ${percent}% faster`,
+  longer: (times) => `Perfect lasts x${times.toLocaleString("en")}`,
+  use: "Use",
+  inUse: "In use",
   next: "Next order",
   finished: "Master chef!",
   finishedDetail: "Mrs. Cluck is proud of you",

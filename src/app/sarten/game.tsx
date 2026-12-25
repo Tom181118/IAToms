@@ -8,10 +8,12 @@ import { cn } from "@/shared/lib/cn";
 import { CoinIcon } from "./coin-icon";
 import { earnCoins, readCoins } from "./coins";
 import { ColorGuide } from "./color-guide";
+import { type Cookware, cookwares, readOwned, readSelected, takeCookware } from "./cookware";
 import { drawCoinGain, drawGame, drawTitle, layoutFor, panAt, SCREEN_HEIGHT, SCREEN_WIDTH } from "./draw";
 import { type Recipe, recipes } from "./eggs";
 import { act, createWorld, LEAVE_SECONDS, mostCooked, STEP, step, type Verdict, type World } from "./engine";
 import { LAST_LEVEL, levelConfig, newsFor, readUnlocked, unlockAfter } from "./levels";
+import { CookwareList } from "./shop";
 import { createSound, type Sound } from "./sound";
 import { type Lang, newsText, readLang, saveLang, texts } from "./texts";
 
@@ -20,7 +22,7 @@ const pixelFont = Jersey_15({ weight: "400", subsets: ["latin"] });
 const MUTED_KEY = "sarten:muted";
 const BEST_KEY = "sarten:record-huevos";
 
-type Phase = "menu" | "levels" | "help" | "guide" | "intro" | "playing" | "won" | "over";
+type Phase = "menu" | "shop" | "levels" | "help" | "guide" | "intro" | "playing" | "won" | "over";
 
 const VERDICT_COLORS: Record<Verdict, string> = {
   raw: "text-[#b4e4f8]",
@@ -87,13 +89,23 @@ export function Game() {
   const [muted, setMuted] = useState(false);
   const [best, setBest] = useState(0);
   const [coins, setCoins] = useState(0);
+  const cookwareRef = useRef(cookwares[0]);
+  const [cookware, setCookware] = useState(cookwares[0]);
+  const [owned, setOwned] = useState<readonly Cookware[]>([cookwares[0]]);
   const [lang, setLang] = useState<Lang>("es");
   const t = texts[lang];
+
+  const refreshCookware = useCallback(() => {
+    cookwareRef.current = readSelected(localStorage);
+    setCookware(cookwareRef.current);
+    setOwned(readOwned(localStorage));
+    setCoins(readCoins(localStorage));
+  }, []);
 
   useEffect(() => {
     setMuted(localStorage.getItem(MUTED_KEY) === "1");
     setBest(readBest());
-    setCoins(readCoins(localStorage));
+    refreshCookware();
     setLang(readLang(localStorage));
     setUnlocked(readUnlocked(localStorage));
     const onVisibility = () => (document.hidden ? soundRef.current?.pause() : soundRef.current?.unlock());
@@ -103,7 +115,7 @@ export function Game() {
       soundRef.current?.close();
       soundRef.current = null;
     };
-  }, []);
+  }, [refreshCookware]);
 
   const wakeSound = useCallback(() => {
     if (!soundRef.current) {
@@ -134,12 +146,17 @@ export function Game() {
 
   /** Prepara un nivel. Al pasar de uno a otro se conservan los puntos. */
   function prepare(next: number, score = 0) {
-    worldRef.current = createWorld(next, score);
+    worldRef.current = createWorld(next, score, readSelected(localStorage));
     platedRef.current = null;
     coinAt.current = Number.NEGATIVE_INFINITY;
     setLevel(next);
     setHud(readHud(worldRef.current));
     goTo("intro");
+  }
+
+  function take(chosen: Cookware) {
+    if (takeCookware(localStorage, chosen) === "bought") wakeSound().buy();
+    refreshCookware();
   }
 
   function start() {
@@ -239,8 +256,8 @@ export function Game() {
         }
         if (world.status !== "playing") finish(world);
       }
-      const title = phaseRef.current === "menu" || phaseRef.current === "help" || phaseRef.current === "guide" || phaseRef.current === "levels";
-      if (title) drawTitle(ctx!, now / 1000);
+      const title = phaseRef.current === "menu" || phaseRef.current === "help" || phaseRef.current === "guide" || phaseRef.current === "levels" || phaseRef.current === "shop";
+      if (title) drawTitle(ctx!, cookwareRef.current, now / 1000);
       else {
         drawGame(ctx!, world, platedRef.current, now / 1000);
         drawCoinGain(ctx!, (now - coinAt.current) / 1000);
@@ -279,6 +296,14 @@ export function Game() {
             <h2 className="absolute top-0 left-[28.9%] grid h-[14.8%] w-[47.8%] place-content-center text-[12cqw] leading-[0.8] text-[#d8402c]">
               Cook<br />the Egg
             </h2>
+            {/* Se anuncia en el idioma al que cambia. */}
+            <GameButton
+              lang={lang === "es" ? "en" : "es"}
+              className="absolute top-[20.5%] right-[7.5%] flex items-center gap-1.5 bg-[#b4e4f8] px-2 text-xl hover:bg-[#8cd4f0]"
+              onClick={switchLang}
+            >
+              <Languages size={18} aria-hidden="true" /> {lang === "es" ? "English" : "Español"}
+            </GameButton>
             <nav className="mt-auto grid gap-1.5" aria-label={t.menuLabel}>
               <div className="flex items-center justify-between border-2 border-[#3a2030] bg-[#fce08c] px-2 py-1 text-xl leading-none">
                 <p className="flex items-center gap-1.5"><CoinIcon className="size-5" /> {t.coins(coins)}</p>
@@ -286,19 +311,23 @@ export function Game() {
               </div>
               <GameButton main onClick={() => prepare(unlocked)}>{unlocked > 1 ? t.resume(unlocked) : t.start}</GameButton>
               <div className="grid grid-cols-2 gap-1.5">
+                <GameButton className="bg-[#f8c84c] px-1 text-xl hover:bg-[#fce08c]" onClick={() => goTo("shop")}>{t.shop}</GameButton>
                 <GameButton className="px-1 text-xl" onClick={() => goTo("levels")}>{t.levels}</GameButton>
                 <GameButton className="px-1 text-xl" onClick={() => goTo("guide")}>{t.guide}</GameButton>
                 <GameButton className="px-1 text-xl" onClick={() => goTo("help")}>{t.help}</GameButton>
-                {/* Se anuncia en el idioma al que cambia. */}
-                <GameButton
-                  lang={lang === "es" ? "en" : "es"}
-                  className="flex items-center justify-center gap-1.5 bg-[#b4e4f8] px-1 text-xl hover:bg-[#8cd4f0]"
-                  onClick={switchLang}
-                >
-                  <Languages size={18} aria-hidden="true" /> {lang === "es" ? "English" : "Español"}
-                </GameButton>
               </div>
             </nav>
+          </div>
+        )}
+        {phase === "shop" && (
+          <div className={NOTEBOOK}>
+            <h2 className="flex items-center gap-3 text-4xl text-[#d8402c]">
+              {t.shop}
+              <span className="flex items-center gap-1.5 text-2xl text-[#3a2030]"><CoinIcon className="size-6" /> {t.coins(coins)}</span>
+            </h2>
+            <CookwareList t={t} coins={coins} owned={owned} selected={cookware} onTake={take} />
+            <p className="bg-[#fff8e4] text-lg leading-none">{t.shopTip}</p>
+            <GameButton onClick={() => goTo("menu")}>{t.back}</GameButton>
           </div>
         )}
         {phase === "levels" && (
