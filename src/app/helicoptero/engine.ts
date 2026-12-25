@@ -1,9 +1,10 @@
+import { halfWidthAt, KINDS, type Kind, TOWER_WIDTH } from "./shapes";
+
 /** Reglas del juego, sin dibujo ni navegador. Unidades: píxeles lógicos y segundos. */
 export const WIDTH = 360;
 export const HEIGHT = 560;
 export const GROUND = 530;
 export const HELI_X = 90;
-export const TOWER_WIDTH = 56;
 export const STEP = 1 / 120;
 
 const HALF_W = 20;
@@ -11,9 +12,6 @@ const HALF_H = 11;
 const GRAVITY = 1300;
 const LIFT = -380;
 const MARGIN = 60;
-
-const KINDS = ["building", "radio", "tree"] as const;
-export type Kind = (typeof KINDS)[number];
 
 export type Tower = { kind: Kind; x: number; center: number; gap: number; passed: boolean };
 export type World = {
@@ -39,16 +37,6 @@ export function lift(world: World) {
 }
 
 const HALF_TOWER = TOWER_WIDTH / 2;
-
-/** Mitad del ancho de un obstáculo a cierta distancia de su punta. La usan el choque y el dibujo. */
-export function halfWidthAt(kind: Kind, depth: number) {
-  if (kind === "building") return HALF_TOWER;
-  if (kind === "radio") return depth < 24 ? 2 : Math.min(26, 6 + Math.floor((depth - 24) / 20) * 2);
-  if (depth < 6) return 14;
-  if (depth < 16) return 22;
-  if (depth < 64) return HALF_TOWER;
-  return depth < 74 ? 20 : 8;
-}
 
 /** ¿Toca el helicóptero un obstáculo cuya punta sobrepasa en `depth`? */
 function hits(tower: Tower, depth: number) {
@@ -82,8 +70,8 @@ function nextTower(world: World, random: () => number): Tower {
   const target = min + random() * (max - min);
   // Limita el salto entre huecos para que siempre se pueda pasar.
   const center = last ? clamp(target, last.center - maxShift, last.center + maxShift) : target;
-  // Nunca dos seguidos iguales.
-  const kinds = KINDS.filter((kind) => kind !== last?.kind);
+  // No repite ninguno de los que aún están en pantalla.
+  const kinds = KINDS.filter((kind) => !world.towers.some((tower) => tower.kind === kind));
   return {
     kind: kinds[Math.min(Math.floor(random() * kinds.length), kinds.length - 1)],
     x: last ? last.x + spacing : WIDTH + 80,

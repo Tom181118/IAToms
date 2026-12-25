@@ -1,13 +1,9 @@
-import { halfWidthAt, type Kind, TOWER_WIDTH } from "./engine";
+import { drawBurj, drawJinMao, drawJpMorgan, drawPetronas, drawShanghai, type Put } from "./landmarks";
+import { halfWidth, type Kind, TOWER_WIDTH } from "./shapes";
 import { COLORS } from "./sprites";
 
 const WIDTH = TOWER_WIDTH / 2;
 const CENTER = WIDTH / 2;
-
-/** Pinta un rectángulo a `depth` píxeles de la punta; así el mismo dibujo sirve arriba y abajo. */
-type Put = (x: number, depth: number, width: number, height: number, color: string) => void;
-
-const halfWidth = (kind: Kind, depth: number) => halfWidthAt(kind, depth * 2) / 2;
 
 function drawBuilding(put: Put, length: number) {
   put(0, 0, WIDTH, length, COLORS.black);
@@ -26,11 +22,11 @@ function drawBuilding(put: Put, length: number) {
   put(1, 4, WIDTH - 2, 2, COLORS.steel);
 }
 
-function drawRadio(put: Put, length: number, frame: number) {
+function drawRadio(put: Put, length: number) {
   put(CENTER - 1, 0, 2, 12, COLORS.gray);
   // Celosía por tramos rojos y blancos que se ensancha hacia la base.
   for (let depth = 12; depth < length; depth += 10) {
-    const half = halfWidth("radio", depth);
+    const half = halfWidth.radio(depth);
     const height = Math.min(10, length - depth);
     const color = ((depth - 12) / 10) % 2 ? COLORS.white : COLORS.red;
     put(CENTER - half - 1, depth, half * 2 + 2, 2, COLORS.black);
@@ -46,7 +42,6 @@ function drawRadio(put: Put, length: number, frame: number) {
     put(CENTER + half - 2, depth, 2, height, color);
   }
   put(CENTER - 2, 0, 4, 4, COLORS.black);
-  put(CENTER - 1, 1, 2, 2, Math.floor(frame / 6) % 2 ? COLORS.white : COLORS.red);
 }
 
 function drawTree(put: Put, length: number) {
@@ -56,7 +51,7 @@ function drawTree(put: Put, length: number) {
 
   const canopy = Math.min(37, length);
   for (let depth = 0; depth < canopy; depth++) {
-    const half = halfWidth("tree", depth);
+    const half = halfWidth.tree(depth);
     put(CENTER - half, depth, half * 2, 1, COLORS.black);
     if (depth > 0 && depth < 36) put(CENTER - half + 1, depth, half * 2 - 2, 1, depth > 26 ? COLORS.leafDark : COLORS.leaf);
   }
@@ -66,6 +61,38 @@ function drawTree(put: Put, length: number) {
   for (const [x, depth] of [[17, 5], [10, 12], [21, 19], [16, 26], [6, 27]]) {
     if (depth < canopy) put(x, depth, 4, 2, COLORS.leafDark);
   }
+}
+
+const drawings: Record<Kind, (put: Put, length: number) => void> = {
+  building: drawBuilding,
+  radio: drawRadio,
+  tree: drawTree,
+  shanghai: drawShanghai,
+  jinmao: drawJinMao,
+  jpmorgan: drawJpMorgan,
+  burj: drawBurj,
+  petronas: drawPetronas,
+};
+
+/** Más largo que cualquier obstáculo; al pintar se recorta. */
+const SPRITE_LENGTH = 300;
+const cache = new Map<string, HTMLCanvasElement>();
+
+/** Cada obstáculo se dibuja una sola vez por sentido y luego se copia, para ir fluido en móviles. */
+function sprite(kind: Kind, direction: 1 | -1) {
+  const key = `${kind}${direction}`;
+  const cached = cache.get(key);
+  if (cached) return cached;
+  const canvas = document.createElement("canvas");
+  canvas.width = WIDTH;
+  canvas.height = SPRITE_LENGTH;
+  const ctx = canvas.getContext("2d")!;
+  drawings[kind]((x, row, width, height, color) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, direction === 1 ? row : SPRITE_LENGTH - row - height, width, height);
+  }, SPRITE_LENGTH);
+  cache.set(key, canvas);
+  return canvas;
 }
 
 /** `tip`: altura de la punta. `direction`: 1 crece hacia abajo, -1 cuelga desde arriba. */
@@ -78,11 +105,11 @@ export function drawObstacle(
   direction: 1 | -1,
   frame: number,
 ) {
-  const put: Put = (dx, depth, width, height, color) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(x + dx, direction === 1 ? tip + depth : tip - depth - height, width, height);
-  };
-  if (kind === "building") drawBuilding(put, length);
-  else if (kind === "radio") drawRadio(put, length, frame);
-  else drawTree(put, length);
+  const source = direction === 1 ? 0 : SPRITE_LENGTH - length;
+  const top = direction === 1 ? tip : tip - length;
+  ctx.drawImage(sprite(kind, direction), 0, source, WIDTH, length, x, top, WIDTH, length);
+  if (kind === "radio") {
+    ctx.fillStyle = Math.floor(frame / 6) % 2 ? COLORS.white : COLORS.red;
+    ctx.fillRect(x + CENTER - 1, direction === 1 ? tip + 1 : tip - 3, 2, 2);
+  }
 }

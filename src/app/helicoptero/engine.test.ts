@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { createWorld, difficulty, GROUND, HELI_X, type Kind, lift, step, TOWER_WIDTH } from "./engine";
+import { createWorld, difficulty, GROUND, HELI_X, lift, step } from "./engine";
+import { halfWidth, KINDS, type Kind, TOWER_WIDTH } from "./shapes";
 
 /** Aleatorio con semilla para que las partidas se repitan igual. */
 function seeded(seed: number) {
@@ -53,12 +54,12 @@ test("la velocidad sube y los huecos se estrechan durante toda la partida", () =
   }
 });
 
-test("salen los tres obstáculos y nunca dos iguales seguidos", () => {
+test("salen todos los obstáculos y nunca dos iguales seguidos", () => {
   const random = seeded(5);
   const world = createWorld();
   const kinds: Kind[] = [];
   let last: unknown;
-  for (let i = 0; i < 6000; i++) {
+  for (let i = 0; i < 20_000; i++) {
     world.y = world.towers[0]?.center ?? world.y;
     world.velocity = 0;
     world.crashed = false;
@@ -67,7 +68,7 @@ test("salen los tres obstáculos y nunca dos iguales seguidos", () => {
     if (newest && newest !== last) kinds.push(newest.kind);
     last = newest;
   }
-  expect(new Set(kinds).size).toBe(3);
+  expect(new Set(kinds).size).toBe(KINDS.length);
   expect(kinds.every((kind, i) => kind !== kinds[i - 1])).toBe(true);
 });
 
@@ -75,6 +76,8 @@ test.each<[Kind, boolean]>([
   ["building", true],
   ["radio", false],
   ["tree", false],
+  ["shanghai", false],
+  ["burj", false],
 ])("junto a la base de %s, chocar = %s", (kind, crashed) => {
   // El borde del helicóptero entra 6 px en el ancho total del obstáculo, lejos de su punta.
   const depth = kind === "tree" ? 120 : 40;
@@ -83,4 +86,13 @@ test.each<[Kind, boolean]>([
   world.towers = [{ kind, x: HELI_X + 14, center: 300 - depth - 60, gap: 120, passed: false }];
   step(world);
   expect(world.crashed).toBe(crashed);
+});
+
+test("ninguna silueta se sale del ancho del obstáculo", () => {
+  for (const kind of KINDS) {
+    for (let row = 0; row < 280; row++) {
+      expect(halfWidth[kind](row)).toBeGreaterThan(0);
+      expect(halfWidth[kind](row)).toBeLessThanOrEqual(TOWER_WIDTH / 4);
+    }
+  }
 });
