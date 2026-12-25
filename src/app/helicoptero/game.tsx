@@ -13,7 +13,7 @@ import { LevelsScreen, MenuScreen, PixelButton, ShopScreen } from "./menu";
 import { PowerIcon } from "./power-icon";
 import { buyPowerUp, CLEAR_SECONDS, EMPTY_STOCK, type PowerUp, spendPowerUp } from "./powerups";
 import { drawAirport, drawHangar } from "./scenes";
-import { type Garage, readGarage, takeShip } from "./shop";
+import { type Garage, readGarage, spendShip, takeShip } from "./shop";
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from "./sky";
 import { createSound, type Sound } from "./sound";
 import { shipFor, type Vehicle, vehicles } from "./vehicles";
@@ -44,17 +44,21 @@ export function Game() {
   const [clearLeft, setClearLeft] = useState(0);
   const doubleRef = useRef(false);
   const [double, setDouble] = useState(false);
+  /** Nave de la partida actual. Al despegar se gasta, así que ya no coincide con la del garaje. */
   const shipRef = useRef(vehicles[0]);
+  const [startShip, setStartShip] = useState(vehicles[0]);
 
-  const refreshGarage = useCallback(() => {
-    const next = readGarage(localStorage);
-    shipRef.current = next.selected;
-    setGarage(next);
+  const refreshGarage = useCallback(() => setGarage(readGarage(localStorage)), []);
+
+  const prepareShip = useCallback(() => {
+    shipRef.current = readGarage(localStorage).selected;
+    setStartShip(shipRef.current);
   }, []);
 
   useEffect(() => {
     setMuted(localStorage.getItem(MUTED_KEY) === "1");
     refreshGarage();
+    prepareShip();
     const onVisibility = () => (document.hidden ? soundRef.current?.pause() : soundRef.current?.unlock());
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
@@ -62,7 +66,7 @@ export function Game() {
       soundRef.current?.close();
       soundRef.current = null;
     };
-  }, [refreshGarage]);
+  }, [refreshGarage, prepareShip]);
 
   function toggleMuted() {
     const next = !muted;
@@ -82,12 +86,13 @@ export function Game() {
 
   const resetGame = useCallback(() => {
     worldRef.current = createWorld();
+    prepareShip();
     doubleRef.current = false;
     setDouble(false);
     setScore(0);
     setGameCoins(0);
     setClearLeft(0);
-  }, []);
+  }, [prepareShip]);
 
   /** Va a una pantalla del menú, o a "ready" para esperar el primer toque. */
   function goTo(next: Screen | "ready") {
@@ -100,6 +105,7 @@ export function Game() {
     const result = takeShip(localStorage, ship);
     if (result === "bought") wakeSound().upgrade();
     refreshGarage();
+    prepareShip();
   }
 
   function buy(powerUp: PowerUp) {
@@ -142,6 +148,7 @@ export function Game() {
       if (worldRef.current.distance === 0) {
         doubleRef.current = spendPowerUp(localStorage, "double");
         setDouble(doubleRef.current);
+        spendShip(localStorage);
         refreshGarage();
       }
     }
@@ -236,7 +243,7 @@ export function Game() {
             <p data-testid="score" className="absolute inset-x-0 top-4 text-3xl">
               {score}
             </p>
-            <p className="absolute inset-x-0 top-15 text-[10px]">{shipFor(score, garage.selected).name}</p>
+            <p className="absolute inset-x-0 top-15 text-[10px]">{shipFor(score, startShip).name}</p>
           </>
         )}
         {phase === "menu" && (

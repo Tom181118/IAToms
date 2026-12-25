@@ -101,7 +101,10 @@ export function ShopScreen({
                     {owned ? (
                       <span className={cn("text-[8px]", selected && "text-[#f8b800]")}>{selected ? "En uso" : "Usar"}</span>
                     ) : (
-                      <Price coins={ship.price} />
+                      <span className="flex items-center gap-2">
+                        <Price coins={ship.price} />
+                        <span className="text-[8px] text-[#58f8d8]">1 partida</span>
+                      </span>
                     )}
                   </span>
                 </PixelButton>

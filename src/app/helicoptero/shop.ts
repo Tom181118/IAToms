@@ -32,3 +32,10 @@ export function takeShip(storage: Storage, ship: Vehicle): "bought" | "selected"
   storage.setItem(SELECTED_KEY, ship.id);
   return isOwned ? "selected" : "bought";
 }
+
+/** Gasta la nave elegida al despegar: las de pago duran una partida. */
+export function spendShip(storage: Storage) {
+  const { owned, selected } = readGarage(storage);
+  if (selected.price === 0) return;
+  storage.setItem(OWNED_KEY, owned.filter((ship) => ship !== selected).map(({ id }) => id).join(","));
+}
