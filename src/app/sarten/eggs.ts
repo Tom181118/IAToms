@@ -2,6 +2,7 @@
 type Layer = "base" | "detail" | "extra";
 /** Crudo, cuajando, cocido, dorado y quemado. */
 type Shades = readonly [string, string, string, string, string];
+export const TONES = [0, 1, 2, 3, 4] as const;
 type Shape = (x: number, y: number) => Layer | null;
 
 export type Recipe = {
@@ -68,9 +69,9 @@ export const recipes: readonly Recipe[] = [
     fromLevel: 1,
     size: [31, 28],
     colors: {
-      base: ["#b8d4e0", "#e8f0f4", "#fcfcfc", "#f8e0a8", "#38241c"],
-      detail: ["#fce058", "#fcc838", "#f8b800", "#f08818", "#50280c"],
-      extra: ["#fcfcfc", "#fcfcfc", "#fcf0a8", "#fcc860", "#6c3c18"],
+      base: ["#7898a8", "#b0d0e0", "#fcfcfc", "#f0b860", "#38241c"],
+      detail: ["#fcf090", "#fcd848", "#f8b800", "#e06800", "#50280c"],
+      extra: ["#fcfcfc", "#fcfcfc", "#fcf0a8", "#fca840", "#6c3c18"],
     },
     shapes: [friedShape, friedShape],
   },
@@ -81,9 +82,9 @@ export const recipes: readonly Recipe[] = [
     fromLevel: 3,
     size: [32, 30],
     colors: {
-      base: ["#fce878", "#fcdc50", "#fccc30", "#e8a020", "#40280c"],
-      detail: ["#f8d848", "#f0c030", "#e0a018", "#b86c10", "#241408"],
-      extra: ["#fcf4b8", "#fcf0a0", "#fce878", "#fcc850", "#6c4418"],
+      base: ["#f8f4d0", "#fce870", "#f8b818", "#c86810", "#40280c"],
+      detail: ["#e8e0a8", "#f0d040", "#d89008", "#984808", "#241408"],
+      extra: ["#fcfcf0", "#fcf4b0", "#fcd860", "#e89030", "#6c4418"],
     },
     shapes: [beatenShape, scrambledShape],
   },
@@ -94,8 +95,8 @@ export const recipes: readonly Recipe[] = [
     fromLevel: 8,
     size: [33, 32],
     colors: {
-      base: ["#fcd880", "#fcc860", "#f8b040", "#d07818", "#381c10"],
-      detail: ["#f0c058", "#e8a838", "#d08820", "#985010", "#1c0c08"],
+      base: ["#f8ecc0", "#fcd468", "#f09828", "#b05410", "#381c10"],
+      detail: ["#e0cc90", "#e8b840", "#d07810", "#803808", "#1c0c08"],
       extra: ["#58d854", "#38b838", "#00a800", "#007800", "#102808"],
     },
     shapes: [omeletteShape, foldedShape],

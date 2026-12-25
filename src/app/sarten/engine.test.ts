@@ -92,7 +92,12 @@ test("el color cambia con la cocción y es distinto en cada receta", () => {
   const { good } = levelConfig(1);
   expect([0, 0.4, 0.68, 0.95].map((cooked) => toneOf(0, cooked, good))).toEqual([0, 1, 2, 4]);
   expect([0, 0.68, 0.95].map((cooked) => toneOf(1, cooked, good))).toEqual([2, 3, 4]);
-  for (const { colors } of recipes) expect(new Set(colors.base).size).toBe(5);
+  const rgb = (hex: string) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+  const distance = (a: string, b: string) => Math.hypot(...rgb(a).map((value, i) => value - rgb(b)[i]));
+  // Sin barra, cada cambio de color tiene que notarse a simple vista.
+  for (const { colors } of recipes) {
+    for (let tone = 1; tone < 5; tone++) expect(distance(colors.base[tone], colors.base[tone - 1])).toBeGreaterThan(70);
+  }
   expect(new Set(recipes.map((recipe) => recipe.colors.base[3])).size).toBe(recipes.length);
 });
 

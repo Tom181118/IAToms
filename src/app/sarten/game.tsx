@@ -5,8 +5,9 @@ import { Press_Start_2P } from "next/font/google";
 import { type ComponentProps, type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Leaderboard } from "@/shared/games/leaderboard";
 import { cn } from "@/shared/lib/cn";
+import { ColorGuide } from "./color-guide";
 import { drawGame, drawTitle, layoutFor, panAt, SCREEN_HEIGHT, SCREEN_WIDTH } from "./draw";
-import type { Recipe } from "./eggs";
+import { type Recipe, recipes } from "./eggs";
 import { act, createWorld, LIVES, mostCooked, STEP, step, type Verdict, type World } from "./engine";
 import { LAST_LEVEL, levelConfig, newsFor, readUnlocked, unlockAfter } from "./levels";
 import { createSound, type Sound } from "./sound";
@@ -16,7 +17,7 @@ const pixelFont = Press_Start_2P({ weight: "400", subsets: ["latin"] });
 const MUTED_KEY = "sarten:muted";
 const BEST_KEY = "sarten:record-huevos";
 
-type Phase = "menu" | "levels" | "help" | "intro" | "playing" | "won" | "over";
+type Phase = "menu" | "levels" | "help" | "guide" | "intro" | "playing" | "won" | "over";
 
 const MESSAGES: Record<Verdict, { text: string; color: string }> = {
   raw: { text: "¡Crudo!", color: "text-[#a4c4fc]" },
@@ -204,7 +205,7 @@ export function Game() {
         }
         if (world.status !== "playing") finish(world);
       }
-      const title = phaseRef.current === "menu" || phaseRef.current === "help" || phaseRef.current === "levels";
+      const title = phaseRef.current === "menu" || phaseRef.current === "help" || phaseRef.current === "guide" || phaseRef.current === "levels";
       if (title) drawTitle(ctx!, now / 1000);
       else drawGame(ctx!, world, platedRef.current, now / 1000);
       frame = requestAnimationFrame(loop);
@@ -215,6 +216,7 @@ export function Game() {
 
   const config = levelConfig(level);
   const news = newsFor(level);
+  const newRecipe = recipes.find((recipe) => recipe.fromLevel === level);
   const inGame = phase === "playing" || phase === "won" || phase === "over" || phase === "intro";
   const finished = phase === "won" && level === LAST_LEVEL;
 
@@ -243,6 +245,7 @@ export function Game() {
             <nav className="grid gap-1.5" aria-label="Menú del juego">
               <PixelButton onClick={() => prepare(unlocked)}>{unlocked > 1 ? `Seguir: nivel ${unlocked}` : "Cocinar"}</PixelButton>
               <PixelButton onClick={() => goTo("levels")}>Niveles</PixelButton>
+              <PixelButton onClick={() => goTo("guide")}>Guía de color</PixelButton>
               <PixelButton onClick={() => goTo("help")}>Cómo jugar</PixelButton>
             </nav>
           </div>
@@ -268,13 +271,31 @@ export function Game() {
             <PixelButton onClick={() => goTo("menu")}>Volver</PixelButton>
           </div>
         )}
+        {phase === "guide" && (
+          <div className="absolute inset-0 flex flex-col justify-between gap-2 bg-black/90 px-3 pt-6 pb-2">
+            <h2 className="pr-10 text-sm text-[#f8b800]">Guía de color</h2>
+            <ul className="grid min-h-0 flex-1 touch-pan-y content-evenly gap-2 overflow-y-auto text-[10px]">
+              {recipes.map((recipe) => (
+                <li key={recipe.id} className="grid gap-1.5">
+                  <span>
+                    {recipe.name}
+                    {recipe.fromLevel > 1 && <span className="text-[8px] text-[#a4c4fc]"> desde nivel {recipe.fromLevel}</span>}
+                  </span>
+                  <ColorGuide recipe={recipe} />
+                </li>
+              ))}
+            </ul>
+            <p className="text-[9px] leading-4">Si el huevo brilla, está perfecto</p>
+            <PixelButton onClick={() => goTo("menu")}>Volver</PixelButton>
+          </div>
+        )}
         {phase === "help" && (
-          <div className="absolute inset-0 flex flex-col justify-between gap-2 bg-black/85 px-3 pt-14 pb-2 text-left text-[9px] leading-4">
+          <div className="absolute inset-0 flex flex-col justify-between gap-2 bg-black/85 px-3 pt-6 pb-2 text-left text-[9px] leading-4">
             <div className="grid gap-2.5">
               <h2 className="text-center text-sm text-[#f8b800]">Cómo jugar</h2>
-              <p>Toca la sartén cuando la barra llegue a la zona <span className="text-[#58d854]">verde</span>.</p>
+              <p>Mira el color del huevo. Toca la sartén cuando sea igual al del <span className="text-[#f8b800]">marco amarillo</span> de su guía.</p>
               <p>Primero volteas, revuelves o doblas el huevo. Luego lo sirves.</p>
-              <p>En <span className="text-[#f8b800]">amarillo</span> es perfecto: varios seguidos dan más puntos.</p>
+              <p>Si brilla, es perfecto: varios seguidos dan más puntos.</p>
               <p>Crudo o quemado, pierdes una vida.</p>
               <p>Cada 5 niveles hay una sartén más, y todo va más rápido.</p>
               <p>Con teclado: espacio, o 1 a 4 para elegir sartén.</p>
@@ -300,7 +321,7 @@ export function Game() {
                   <span className="block text-xs text-[#f8b800]">{hud.action}</span>
                 </>
               ) : (
-                "Toca cada sartén en su punto"
+                "Toca cuando tenga el color marcado"
               )}
             </p>
           </>
@@ -328,6 +349,12 @@ export function Game() {
               {config.pans === 1 ? "1 sartén" : `${config.pans} sartenes`}
             </p>
             {news && <p className="text-[10px] leading-5 text-[#f8b800]">{news}</p>}
+            {newRecipe && (
+              <div className="grid w-[80cqw] gap-2">
+                <ColorGuide recipe={newRecipe} />
+                <p className="text-[9px] leading-4">Toca cuando el huevo tenga el color marcado</p>
+              </div>
+            )}
             <PixelButton onClick={start}>Cocinar</PixelButton>
           </Panel>
         )}
@@ -368,7 +395,7 @@ export function Game() {
 
 function Panel({ children }: { children: React.ReactNode }) {
   return (
-    <div className="absolute inset-0 grid place-content-center">
+    <div className="@container absolute inset-0 grid place-content-center">
       <div className="grid gap-3 border-4 border-white bg-black px-4 py-5">{children}</div>
     </div>
   );

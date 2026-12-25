@@ -1,5 +1,5 @@
-import { type Recipe, recipes, toneOf } from "./eggs";
-import { ACTION_SECONDS, ENTER_SECONDS, type Flame, isFailure, LEAVE_SECONDS, type Pan, type World } from "./engine";
+import { type Recipe, recipes, TONES, toneOf } from "./eggs";
+import { ACTION_SECONDS, ENTER_SECONDS, type Flame, isFailure, judge, LEAVE_SECONDS, type Pan, type World } from "./engine";
 import type { Level } from "./levels";
 
 /** La cocina vista desde arriba. */
@@ -18,18 +18,19 @@ export type Spot = {
   y: number;
   r: number;
   handle: "right" | "left" | "down";
-  meter: { x: number; y: number; width: number; height: number };
+  /** Sitio de la guía de colores. */
+  guide: { x: number; y: number; width: number; height: number };
 };
 
-const spot = (x: number, y: number, r: number, handle: Spot["handle"], width: number, meterY: number, height = 5): Spot => ({
-  x, y, r, handle, meter: { x: x - width / 2, y: meterY, width, height },
+const spot = (x: number, y: number, r: number, handle: Spot["handle"], width: number, guideY: number, height = 12): Spot => ({
+  x, y, r, handle, guide: { x: x - width / 2, y: guideY, width, height },
 });
 
 const LAYOUTS: readonly (readonly Spot[])[] = [
-  [{ ...spot(74, 156, 46, "right", 144, 66, 9), meter: { x: 18, y: 66, width: 144, height: 9 } }],
-  [spot(46, 132, 34, "down", 72, 70, 7), spot(134, 132, 34, "down", 72, 70, 7)],
-  [spot(48, 102, 27, "left", 66, 59), spot(132, 102, 27, "right", 66, 59), spot(90, 190, 27, "right", 66, 147)],
-  [spot(48, 102, 27, "left", 66, 59), spot(132, 102, 27, "right", 66, 59), spot(48, 190, 27, "left", 66, 147), spot(132, 190, 27, "right", 66, 147)],
+  [{ ...spot(74, 156, 46, "right", 150, 60, 27), guide: { x: 15, y: 60, width: 150, height: 27 } }],
+  [spot(46, 132, 34, "down", 80, 66, 16), spot(134, 132, 34, "down", 80, 66, 16)],
+  [spot(48, 102, 27, "left", 70, 53), spot(132, 102, 27, "right", 70, 53), spot(90, 190, 27, "right", 70, 141)],
+  [spot(48, 102, 27, "left", 70, 53), spot(132, 102, 27, "right", 70, 53), spot(48, 190, 27, "left", 70, 141), spot(132, 190, 27, "right", 70, 141)],
 ];
 
 export const layoutFor = (pans: number) => LAYOUTS[pans - 1];
@@ -205,20 +206,36 @@ function drawFrying(ctx: Ctx, { x, y, r }: Spot, pan: Pan, good: Level["good"], 
   }
 }
 
-function drawMeter(ctx: Ctx, { x, y, width, height }: Spot["meter"], pan: Pan, { good, perfect }: Level) {
-  const band = (color: string, from: number, to: number) => {
-    const left = Math.round(from * width);
-    rect(ctx, color, x + left, y, Math.round(to * width) - left, height);
-  };
-  rect(ctx, "#fcfcfc", x - 2, y - 2, width + 4, height + 4);
+/** Un huevo de muestra con el color de un punto de cocción. */
+export function drawSample(ctx: Ctx, recipe: Recipe, tone: number, x: number, y: number, scale: number) {
+  drawEgg(ctx, recipe, tone >= 3 ? 1 : 0, tone, { x, y, scale });
+}
+
+/** Guía fija de colores de la receta, con un marco en el color que hay que esperar. */
+function drawGuide(ctx: Ctx, { x, y, width, height }: Spot["guide"], pan: Pan) {
   rect(ctx, "#0b0b14", x - 1, y - 1, width + 2, height + 2);
-  band("#6888fc", 0, good[0]);
-  band("#00a800", good[0], good[1]);
-  band("#f8b800", perfect[0], perfect[1]);
-  band("#d82800", good[1], 1);
-  const marker = x + Math.round(pan.cooked * (width - 1));
-  rect(ctx, "#0b0b14", marker - 2, y - 4, 5, height + 8);
-  rect(ctx, "#fcfcfc", marker - 1, y - 3, 3, height + 6);
+  rect(ctx, "#5c6888", x, y, width, height);
+  if (pan.phase === "entering" && pan.phaseTime < 0) return;
+  const cell = width / TONES.length;
+  for (const tone of TONES) drawSample(ctx, pan.recipe, tone, Math.round(x + cell * (tone + 0.5)), y + Math.floor(height / 2), (cell - 3) / 66);
+  const left = x + cell * (pan.stage === 0 ? 2 : 3);
+  for (const [dx, dy, w, h] of [[0, 0, cell, 1], [0, height - 1, cell, 1], [0, 0, 1, height], [cell - 1, 0, 1, height]]) {
+    rect(ctx, "#f8b800", left + dx, y + dy, w, h);
+  }
+}
+
+/** Destello que avisa de que el huevo está perfecto. */
+function drawGlint(ctx: Ctx, { x, y, r }: Spot, time: number) {
+  const arm = Math.floor(time * 10) % 2 ? 5 : 3;
+  for (const [dx, dy] of [[0.42, -0.4], [-0.5, 0.22]]) {
+    const cx = Math.round(x + dx * r);
+    const cy = Math.round(y + dy * r);
+    rect(ctx, "#0b0b14", cx - arm - 1, cy - 1, arm * 2 + 3, 3);
+    rect(ctx, "#0b0b14", cx - 1, cy - arm - 1, 3, arm * 2 + 3);
+    rect(ctx, "#fcfc54", cx - arm, cy, arm * 2 + 1, 1);
+    rect(ctx, "#fcfc54", cx, cy - arm, 1, arm * 2 + 1);
+    rect(ctx, "#fcfc54", cx - 1, cy - 1, 3, 3);
+  }
 }
 
 /** Salto con vuelta: el huevo se acerca a la cámara y vuelve a caer. */
@@ -262,6 +279,7 @@ function drawContents(ctx: Ctx, spot: Spot, pan: Pan, config: Level, time: numbe
     const shake = Math.floor(time * 10) % 4 === 0 ? 1 : 0;
     drawEgg(ctx, pan.recipe, pan.stage, tone, { x: spot.x + shake, y: spot.y, scale });
     drawFrying(ctx, spot, pan, config.good, time);
+    if (judge(pan.cooked, config) === "perfect") drawGlint(ctx, spot, time);
   } else if (pan.phaseTime >= 0) {
     const height = 1 - Math.min(1, pan.phaseTime / ENTER_SECONDS);
     drawEgg(ctx, pan.recipe, 0, 0, { x: spot.x, y: spot.y, scale: scale * (1 + height * 0.5), height });
@@ -281,7 +299,7 @@ export function drawGame(ctx: Ctx, world: World, plated: Recipe | null, time: nu
     const kick = tossed ? Math.round(Math.max(0, 1 - pan.phaseTime / 0.2) * 3) : 0;
     drawPan(ctx, { ...spots[i], x: spots[i].x + kick });
   });
-  pans.forEach((pan, i) => drawMeter(ctx, spots[i].meter, pan, config));
+  pans.forEach((pan, i) => drawGuide(ctx, spots[i].guide, pan));
   // Lo que vuela se dibuja al final, por encima de las demás sartenes.
   const flying = (pan: Pan) => pan.phase === "leaving";
   pans.forEach((pan, i) => !flying(pan) && drawContents(ctx, spots[i], pan, config, time));

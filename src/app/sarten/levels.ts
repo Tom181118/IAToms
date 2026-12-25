@@ -20,8 +20,8 @@ export function levelConfig(level: number): Level {
   const progress = (level - 1) / (LAST_LEVEL - 1);
   const block = Math.floor((level - 1) / LEVELS_PER_PAN);
   const pans = block + 1;
-  const good = 0.32 - 0.08 * progress;
-  const perfect = 0.12 - 0.04 * progress;
+  const good = 0.36 - 0.08 * progress;
+  const perfect = 0.16 - 0.05 * progress;
   const middle = 0.68;
   return {
     pans,
