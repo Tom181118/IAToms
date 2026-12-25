@@ -1,0 +1,147 @@
+/** Tonada original en do mayor, a dos voces. "-" es silencio. */
+const LEAD =
+  "C5 - E5 G5 - E5 C5 - D5 - F5 A5 - F5 D5 - E5 - G5 C6 - G5 E5 - D5 E5 D5 B4 G4 - - - " +
+  "C5 - E5 G5 - E5 C5 - F5 - A5 C6 - A5 F5 - G5 - E5 C5 D5 - B4 - C5 - G4 - C5 - - -";
+const BASS = "C3 G3 C3 G3 D3 A3 D3 A3 C3 G3 C3 G3 G2 D3 G2 B2 C3 G3 C3 G3 F2 C3 F2 C3 G2 D3 G2 D3 C3 G2 C3 -";
+
+export const lead = LEAD.split(" ");
+export const bass = BASS.split(" ");
+
+const SEMITONES: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+export function frequency(note: string) {
+  const match = /^([A-G])(\d)$/.exec(note);
+  if (!match) throw new Error(`Nota no válida: ${note}`);
+  return 440 * 2 ** ((SEMITONES[match[1]] + (Number(match[2]) + 1) * 12 - 69) / 12);
+}
+
+const STEP_SECONDS = 60 / 138 / 2;
+const LOOKAHEAD = 0.15;
+
+export type Sound = ReturnType<typeof createSound>;
+
+export function createSound() {
+  const ctx = new AudioContext();
+  const master = ctx.createGain();
+  master.connect(ctx.destination);
+
+  const hiss = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  const data = hiss.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = i % 3 ? data[i - 1] : Math.random() * 2 - 1;
+
+  let music: GainNode | null = null;
+  let timer: ReturnType<typeof setInterval> | undefined;
+
+  const sizzle = ctx.createGain();
+  sizzle.gain.value = 0;
+  sizzle.connect(master);
+  const pan = ctx.createBufferSource();
+  pan.buffer = hiss;
+  pan.loop = true;
+  pan.connect(sizzle);
+  pan.start();
+
+  function envelope(out: AudioNode, time: number, length: number, volume: number) {
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(volume, time);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + length);
+    gain.connect(out);
+    return gain;
+  }
+
+  function tone(out: AudioNode, type: OscillatorType, from: number, to: number, time: number, length: number, volume: number) {
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, time);
+    osc.frequency.exponentialRampToValueAtTime(to, time + length);
+    osc.connect(envelope(out, time, length, volume));
+    osc.start(time);
+    osc.stop(time + length);
+  }
+
+  function noise(out: AudioNode, time: number, length: number, volume: number) {
+    const source = ctx.createBufferSource();
+    source.buffer = hiss;
+    source.connect(envelope(out, time, length, volume));
+    source.start(time);
+    source.stop(time + length);
+  }
+
+  function melody(notes: string[], gap: number, length: number) {
+    notes.forEach((note, i) => {
+      const hz = frequency(note);
+      tone(master, "square", hz, hz, ctx.currentTime + i * gap, length, 0.12);
+    });
+  }
+
+  function stopMusic() {
+    clearInterval(timer);
+    music?.disconnect();
+    music = null;
+  }
+
+  function playStep(out: AudioNode, step: number, time: number) {
+    const high = lead[step];
+    if (high !== "-") tone(out, "square", frequency(high), frequency(high), time, 0.17, 0.07);
+    if (step % 2 === 0) {
+      const low = bass[step / 2];
+      if (low !== "-") tone(out, "triangle", frequency(low), frequency(low), time, 0.22, 0.3);
+    }
+    noise(out, time, step % 4 === 2 ? 0.08 : 0.02, step % 4 === 2 ? 0.08 : 0.04);
+  }
+
+  return {
+    /** Los navegadores solo permiten sonar tras un gesto; llamar en cada toque. */
+    unlock() {
+      if (ctx.state !== "running" && ctx.state !== "closed") void ctx.resume().catch(() => {});
+    },
+    setMuted(muted: boolean) {
+      master.gain.value = muted ? 0 : 0.9;
+    },
+    startMusic() {
+      stopMusic();
+      const out = ctx.createGain();
+      out.connect(master);
+      music = out;
+      let step = 0;
+      let next = ctx.currentTime + 0.05;
+      const schedule = () => {
+        // Si el temporizador se retrasó, sigue desde ahora en vez de amontonar notas.
+        if (next < ctx.currentTime) next = ctx.currentTime + 0.02;
+        while (next < ctx.currentTime + LOOKAHEAD) {
+          playStep(out, step, next);
+          step = (step + 1) % lead.length;
+          next += STEP_SECONDS;
+        }
+      };
+      schedule();
+      timer = setInterval(schedule, 40);
+    },
+    stopMusic,
+    /** Chisporroteo de la sartén, de 0 a 1. */
+    sizzle(level: number) {
+      sizzle.gain.setTargetAtTime(level * 0.05, ctx.currentTime, 0.03);
+    },
+    good() {
+      tone(master, "square", 260, 780, ctx.currentTime, 0.16, 0.12);
+    },
+    perfect() {
+      melody(["E5", "G5", "C6"], 0.06, 0.14);
+    },
+    fail() {
+      tone(master, "square", 220, 60, ctx.currentTime, 0.35, 0.18);
+      noise(master, ctx.currentTime, 0.3, 0.2);
+    },
+    over() {
+      stopMusic();
+      melody(["G4", "E4", "D4", "C4"], 0.17, 0.25);
+    },
+    pause() {
+      if (ctx.state === "running") void ctx.suspend().catch(() => {});
+    },
+    close() {
+      stopMusic();
+      void ctx.close().catch(() => {});
+    },
+  };
+}

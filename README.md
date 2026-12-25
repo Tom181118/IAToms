@@ -4,6 +4,7 @@ Varias apps y juegos en un solo proyecto Next.js, con un solo enlace de Vercel. 
 
 ```
 src/app/helicoptero/  -> /helicoptero  (juego con ranking)
+src/app/sarten/       -> /sarten       (juego con ranking)
 src/app/api/          -> backend
 src/server/           -> código que solo corre en el servidor
 src/shared/           -> componentes y utilidades comunes

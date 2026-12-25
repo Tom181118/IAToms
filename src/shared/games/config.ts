@@ -3,6 +3,7 @@ import { z } from "zod";
 /** Juegos con ranking. `maxScore` rechaza puntajes imposibles. */
 export const games = {
   helicoptero: { maxScore: 2000 },
+  sarten: { maxScore: 5000 },
 } as const;
 
 export type GameId = keyof typeof games;
