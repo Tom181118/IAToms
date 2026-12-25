@@ -24,7 +24,7 @@ export const cookwares: readonly Cookware[] = [
   },
   {
     id: "acero",
-    price: 10,
+    price: 25,
     fromLevel: 6,
     speed: 1.2,
     hold: 1.5,
@@ -32,7 +32,7 @@ export const cookwares: readonly Cookware[] = [
   },
   {
     id: "ceramica",
-    price: 30,
+    price: 75,
     fromLevel: 11,
     speed: 1.45,
     hold: 2,
@@ -40,7 +40,7 @@ export const cookwares: readonly Cookware[] = [
   },
   {
     id: "profesional",
-    price: 60,
+    price: 150,
     fromLevel: 16,
     speed: 1.75,
     hold: 3,

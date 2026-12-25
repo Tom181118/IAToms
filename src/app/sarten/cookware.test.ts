@@ -12,17 +12,17 @@ function createStore() {
   return { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => void data.set(key, value) };
 }
 
-test("los precios son 10, 30 y 60 monedas", () => {
-  expect([steel, ceramic, professional].map(({ id, price }) => [id, price])).toEqual([["acero", 10], ["ceramica", 30], ["profesional", 60]]);
+test("los precios son 25, 75 y 150 monedas", () => {
+  expect([steel, ceramic, professional].map(({ id, price }) => [id, price])).toEqual([["acero", 25], ["ceramica", 75], ["profesional", 150]]);
 });
 
 test("se compra una vez, se usa enseguida y es para siempre", () => {
   const store = createStore();
   unlockAfter(store, 5);
   expect(readSelected(store)).toBe(iron);
-  earnCoins(store, 9);
+  earnCoins(store, 24);
   expect(takeCookware(store, steel)).toBe("no-coins");
-  expect(readCoins(store)).toBe(9);
+  expect(readCoins(store)).toBe(24);
   earnCoins(store, 3);
   expect(takeCookware(store, steel)).toBe("bought");
   expect(readCoins(store)).toBe(2);
@@ -36,10 +36,10 @@ test("se compra una vez, se usa enseguida y es para siempre", () => {
 test("cada sartén se puede comprar al llegar a su nivel, no antes", () => {
   for (const [cookware, level] of [[steel, 6], [ceramic, 11], [professional, 16]] as const) {
     const store = createStore();
-    earnCoins(store, 100);
+    earnCoins(store, 200);
     unlockAfter(store, level - 2);
     expect(takeCookware(store, cookware)).toBe("locked");
-    expect(readCoins(store)).toBe(100);
+    expect(readCoins(store)).toBe(200);
     unlockAfter(store, level - 1);
     expect(takeCookware(store, cookware)).toBe("bought");
   }
