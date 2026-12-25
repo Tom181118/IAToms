@@ -2,9 +2,13 @@
 
 import { ChevronLeft, ChevronRight, Download, Languages, Maximize, Volume2, VolumeX } from "lucide-react";
 import { Jersey_15 } from "next/font/google";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ComponentProps, type CSSProperties, type FormEvent, type MouseEvent, type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type Duel, DUEL_SECONDS } from "@/shared/games/duels";
 import { Leaderboard } from "@/shared/games/leaderboard";
 import { cn } from "@/shared/lib/cn";
+import { DuelList, RivalPicker } from "./duel-screens";
+import { type ActiveDuel, answerTo, compare, countNews, fetchDuel, fetchDuels, flushDuels, markSeen, newChallenge, queueRun } from "./duels";
 import { drawBreakfast } from "./breakfast";
 import { CoinIcon } from "./coin-icon";
 import { earnCoins, readCoins } from "./coins";
@@ -12,9 +16,9 @@ import { ColorGuide } from "./color-guide";
 import { type Cookware, cookwares, readOwned, readSelected, takeCookware } from "./cookware";
 import { drawCoinGain, diner, drawGame, drawSprinkle, layoutFor, type Margin, panAt, SCREEN_HEIGHT, SCREEN_WIDTH } from "./draw";
 import { type Recipe, recipes } from "./eggs";
-import { act, canRevive, createEndlessWorld, createWorld, LEAVE_SECONDS, mostCooked, revive, STEP, step, type Verdict, type World } from "./engine";
+import { act, canRevive, createDuelWorld, createEndlessWorld, createWorld, LEAVE_SECONDS, mostCooked, revive, scoreAt, STEP, step, type Verdict, type World } from "./engine";
 import { type InstallPrompt, isInstalled, type Platform, platformOf } from "./install";
-import { endlessTempo, LAST_LEVEL, levelConfig, newsFor, readUnlocked, unlockAfter } from "./levels";
+import { duelTempo, endlessTempo, LAST_LEVEL, levelConfig, newsFor, readUnlocked, unlockAfter } from "./levels";
 import { drawLoft, loft, prepareLoft } from "./loft";
 import { buyPower, EMPTY_STOCK, type Power, readSeasoned, readStock, saveSeasoned, SEASONED_EGGS, spendPower } from "./powers";
 import { NAME_LENGTH, nameAsked, readName, saveName, sendRecord, shouldAskName } from "./player";
@@ -32,7 +36,7 @@ type Mode = keyof typeof BEST_KEYS;
 /** Cada modo tiene su ranking. */
 const RANKINGS = { levels: "sarten", endless: "sarten-infinito" } as const;
 
-type Phase = "menu" | "name" | "install" | "ranking" | "shop" | "levels" | "help" | "guide" | "intro" | "playing" | "won" | "over";
+type Phase = "menu" | "duels" | "rivals" | "duelEnd" | "name" | "install" | "ranking" | "shop" | "levels" | "help" | "guide" | "intro" | "playing" | "won" | "over";
 
 const VERDICT_COLORS: Record<Verdict, string> = {
   raw: "text-[#b4e4f8]",
@@ -104,6 +108,9 @@ const readHud = (world: World) => ({
   autoServe: world.autoServe,
   recipe: world.pans[0].recipe.id,
   stage: world.pans[0].stage,
+  clock: world.clock === null ? null : Math.ceil(world.clock),
+  /** Lo que llevaba el rival a estas alturas. */
+  rival: world.rival && world.clock !== null ? scoreAt(world.rival, DUEL_SECONDS - world.clock) : null,
   news: world.newsFor > 0 ? world.news : null,
   canRevive: canRevive(world),
   verdicts: world.pans.map((pan) => (pan.phase === "acting" || pan.phase === "leaving" ? pan.verdict : null)),
@@ -113,6 +120,15 @@ const readHud = (world: World) => ({
 function fryingLevel(world: World) {
   const heat = world.pans.reduce((sum, pan) => sum + (pan.phase === "cooking" ? pan.flame * (0.6 + pan.cooked * 0.4) : 0), 0);
   return heat > 0 ? Math.min(1, 0.4 + heat * 0.08) : 0;
+}
+
+/** El modo infinito y los retos se juegan en la cocina del chef. */
+const isLoft = (world: World) => world.endless || world.clock !== null;
+
+/** Pulso del jazz, o `undefined` para la tonada de los niveles. */
+function tempoOf(world: World) {
+  if (world.clock !== null) return duelTempo(world.clock, DUEL_SECONDS);
+  return world.endless ? endlessTempo(world.served) : undefined;
 }
 
 const readBest = (mode: Mode) => Number(localStorage.getItem(BEST_KEYS[mode])) || 0;
@@ -159,6 +175,18 @@ export function Game() {
   const [nameFrom, setNameFrom] = useState<Phase>("menu");
   /** Cómo va el envío del récord de cada modo. */
   const [records, setRecords] = useState<Record<Mode, "sending" | "sent" | "unsent">>({ levels: "sending", endless: "sending" });
+  /** Reto en juego, y cómo va su envío. */
+  const [active, setActive] = useState<ActiveDuel | null>(null);
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const [delivery, setDelivery] = useState<"sending" | "sent" | "unsent" | "rejected">("sending");
+  const [copied, setCopied] = useState(false);
+  /** Aviso sobre un enlace que no se puede jugar. */
+  const [linkNote, setLinkNote] = useState("");
+  const linkId = useRef<string | null>(null);
+  const queryClient = useQueryClient();
+  const duels = useQuery({ queryKey: ["duels", name], queryFn: () => fetchDuels(name), enabled: name !== "", staleTime: 60_000 });
+  const [duelNews, setDuelNews] = useState(0);
   const t = texts[lang];
 
   const goTo = useCallback((next: Phase) => {
@@ -187,13 +215,60 @@ export function Game() {
     setRecords((all) => ({ ...all, [of]: sent ? "sent" : "unsent" }));
   }, []);
 
+  /** Abre el reto de un enlace. */
+  const openLink = useCallback(async () => {
+    const id = linkId.current;
+    linkId.current = null;
+    if (!id) return;
+    goTo("duels");
+    const { linkMissing, linkTaken, linkOther, duelsError } = texts[readLang(localStorage)];
+    try {
+      const duel = await fetchDuel(id);
+      const me = readName(localStorage);
+      if (phaseRef.current !== "duels" || duel.from.name === me) return;
+      if (duel.answer) {
+        if (duel.answer.name !== me) setLinkNote(linkTaken);
+      } else if (duel.to !== null && duel.to !== me) setLinkNote(linkOther(duel.to));
+      else prepareDuel(answerTo(duel));
+    } catch (error) {
+      setLinkNote(error instanceof Error && "status" in error && error.status === 404 ? linkMissing : duelsError);
+    }
+    // `prepareDuel` solo usa referencias y estados que no cambian.
+  }, [goTo]);
+
+  const sendDuels = useCallback(async () => {
+    setDelivery("sending");
+    setDelivery(await flushDuels(localStorage));
+    void queryClient.invalidateQueries({ queryKey: ["duels"] });
+  }, [queryClient]);
+
+  // Novedades de los retos; al mirarlos en su pantalla dejan de avisar.
   useEffect(() => {
-    welcome();
+    if (!duels.data) return;
+    if (phase === "duels") markSeen(localStorage, duels.data);
+    setDuelNews(countNews(localStorage, duels.data, name));
+  }, [duels.data, name, phase]);
+
+  useEffect(() => {
+    const url = new URL(location.href);
+    const linked = url.searchParams.get("reto") ?? linkId.current;
+    linkId.current = linked;
+    if (url.searchParams.has("reto")) {
+      url.searchParams.delete("reto");
+      history.replaceState(history.state, "", url);
+    }
+    if (!linked) welcome();
+    else if (readName(localStorage)) void openLink();
+    else {
+      setNameFrom("duels");
+      goTo("name");
+    }
+    void sendDuels();
     setName(readName(localStorage));
     // Récords de antes de tener nombre, o que no pudieron enviarse.
     void sendBest("levels");
     void sendBest("endless");
-  }, [welcome, sendBest]);
+  }, [welcome, sendBest, openLink, sendDuels, goTo]);
 
   useEffect(() => {
     setMuted(localStorage.getItem(MUTED_KEY) === "1");
@@ -300,6 +375,13 @@ export function Game() {
 
   function closeName() {
     nameAsked(localStorage);
+    if (nameFrom === "duels") {
+      // Sin nombre no hay a quién responder.
+      if (!readName(localStorage)) goTo("menu");
+      else if (linkId.current) void openLink();
+      else goTo("duels");
+      return;
+    }
     goTo(nameFrom);
     if (nameFrom === "menu") welcome();
   }
@@ -326,11 +408,41 @@ export function Game() {
     openOrder(createWorld(next, score, readSelected(localStorage)));
   }
 
+  function openDuels() {
+    setLinkNote("");
+    if (!name) return askName("duels");
+    void queryClient.invalidateQueries({ queryKey: ["duels"] });
+    goTo("duels");
+  }
+
+  function prepareDuel(next: ActiveDuel) {
+    setActive(next);
+    setCopied(false);
+    openOrder(createDuelWorld(next.seed, next.duel?.from.moves));
+  }
+
+  async function shareDuel(id: string) {
+    const url = `${location.origin}/sarten?reto=${id}`;
+    if (navigator.share) return navigator.share({ text: t.shareText(name), url }).catch(() => {});
+    await navigator.clipboard.writeText(url).then(() => setCopied(true), () => window.prompt(t.link, url));
+  }
+
+  /** Vuelve al menú o a la lista, y deja lista la cocina del modo que se ve detrás. */
+  function leaveDuel(next: "menu" | "duels") {
+    setActive(null);
+    worldRef.current = createWorld();
+    if (next === "duels") openDuels();
+    else goTo("menu");
+  }
+
   const prepareEndless = () => openOrder(createEndlessWorld(readSelected(localStorage)));
 
   function openOrder(world: World) {
     worldRef.current = world;
-    worldRef.current.seasoned = readSeasoned(localStorage);
+    if (world.clock === null) {
+      world.seasoned = readSeasoned(localStorage);
+      setActive(null);
+    }
     setWantsAuto(false);
     sprinkledAt.current = Number.NEGATIVE_INFINITY;
     platedRef.current = null;
@@ -351,7 +463,7 @@ export function Game() {
 
   function season() {
     const world = worldRef.current;
-    if (phaseRef.current !== "playing" || world.status !== "playing" || world.seasoned > 0) return;
+    if (phaseRef.current !== "playing" || world.status !== "playing" || world.seasoned > 0 || world.clock !== null) return;
     if (!spendPower(localStorage, "condimentos")) return;
     world.seasoned = SEASONED_EGGS;
     saveSeasoned(localStorage, SEASONED_EGGS);
@@ -374,15 +486,14 @@ export function Game() {
     }
     setWantsAuto(false);
     goTo("playing");
-    const { endless, served } = worldRef.current;
-    wakeSound().startMusic(endless ? endlessTempo(served) : undefined);
+    wakeSound().startMusic(tempoOf(worldRef.current));
   }
 
   /** Guarda las monedas de un huevo recién servido y prepara su "+1" o "+2". */
   const collect = useCallback((earned: number) => {
     if (earned <= 0) return;
     setCoins(earnCoins(localStorage, earned));
-    saveSeasoned(localStorage, worldRef.current.seasoned);
+    if (worldRef.current.clock === null) saveSeasoned(localStorage, worldRef.current.seasoned);
     coinGain.current = earned;
     coinAt.current = performance.now() + LEAVE_SECONDS * 1000;
     soundRef.current?.coin(LEAVE_SECONDS);
@@ -399,7 +510,7 @@ export function Game() {
     collect(world.coins - coinsBefore);
     if (verdict === "perfect") sound.perfect();
     else if (verdict === "good") sound.good();
-    else sound.fail(world.endless);
+    else sound.fail(isLoft(world));
     if (pan.phase === "acting" && pan.recipe.id !== "frito") sound.stir();
   }, [wakeSound, collect]);
 
@@ -476,6 +587,18 @@ export function Game() {
     function finish(world: World) {
       const sound = soundRef.current;
       sound?.sizzle(0);
+      const active = activeRef.current;
+      if (world.clock !== null && active) {
+        queueRun(localStorage, active, { name: readName(localStorage), score: world.score, moves: world.moves });
+        void sendDuels();
+        if (active.duel && compare(world.score, active.duel.from.score) === "lost") sound?.over(true);
+        else {
+          sound?.stopMusic();
+          sound?.win();
+        }
+        goTo("duelEnd");
+        return;
+      }
       const played: Mode = world.endless ? "endless" : "levels";
       const top = Math.max(world.score, readBest(played));
       localStorage.setItem(BEST_KEYS[played], String(top));
@@ -506,7 +629,7 @@ export function Game() {
         const recipe = landing?.recipe ?? null;
         const coinsBefore = world.coins;
         for (const event of step(world)) {
-          if (event === "burnt") soundRef.current?.fail(world.endless);
+          if (event === "burnt") soundRef.current?.fail(isLoft(world));
           else if (event === "served") soundRef.current?.perfect();
           else soundRef.current?.crack();
         }
@@ -515,7 +638,7 @@ export function Game() {
       }
       if (playing) {
         soundRef.current?.sizzle(fryingLevel(world));
-        if (world.endless) soundRef.current?.setTempo(endlessTempo(world.served));
+        soundRef.current?.setTempo(tempoOf(world) ?? 0);
         const next = readHud(world);
         const key = JSON.stringify(next);
         if (key !== shown) {
@@ -537,7 +660,7 @@ export function Game() {
         if (slide < 1) drawBreakfast(ctx!, marginRef.current, now / 1000, Math.round(-slide * width));
         if (slide > 0) drawLoft(ctx!, marginRef.current, now / 1000, Math.round((1 - slide) * width));
       } else {
-        drawGame(ctx!, marginRef.current, world, platedRef.current, now / 1000, world.endless ? loft : diner);
+        drawGame(ctx!, marginRef.current, world, platedRef.current, now / 1000, isLoft(world) ? loft : diner);
         drawSprinkle(ctx!, world.pans.length, (now - sprinkledAt.current) / 1000);
         drawCoinGain(ctx!, coinGain.current, (now - coinAt.current) / 1000);
       }
@@ -545,15 +668,33 @@ export function Game() {
     }
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
-  }, [goTo, collect, sendBest]);
+  }, [goTo, collect, sendBest, sendDuels]);
 
   const config = levelConfig(level);
   const endless = mode === "endless";
   const news = endless ? null : newsFor(level);
   const newRecipe = recipes.find((recipe) => recipe.fromLevel === (endless ? 1 : level));
   const panCount = hud.verdicts.length;
-  const inGame = phase === "playing" || phase === "won" || phase === "over" || phase === "intro";
+  const inGame = phase === "playing" || phase === "duelEnd" || phase === "won" || phase === "over" || phase === "intro";
   const finished = phase === "won" && level === LAST_LEVEL;
+
+  const inDuel = active !== null && inGame;
+  const loftLook = endless || inDuel || phase === "duels" || phase === "rivals";
+  const outcome = active?.duel ? compare(hud.score, active.duel.from.score) : null;
+
+  const duelsButton = (className: string) => (
+    <button
+      type="button"
+      aria-label={duelNews > 0 ? t.duelsNew(duelNews) : undefined}
+      className={cn(MODE_SWITCH, "relative bg-(color:--gold) hover:bg-(color:--gold-soft)", className)}
+      onClick={openDuels}
+    >
+      {t.duels}
+      {duelNews > 0 && (
+        <span className="absolute -top-3 -right-2 grid min-w-6 place-items-center border-2 border-(color:--ink) bg-(color:--accent) px-1 text-lg leading-5 text-(color:--paper)">{duelNews}</span>
+      )}
+    </button>
+  );
 
   const purse = (of: Mode) => (
     <div className="flex items-center justify-between border-2 border-(color:--ink) bg-(color:--gold-soft) px-2 py-1 text-xl leading-none">
@@ -585,7 +726,7 @@ export function Game() {
   return (
     <div
       ref={rootRef}
-      style={THEMES[mode]}
+      style={THEMES[loftLook ? "endless" : "levels"]}
       onPointerDownCapture={onSwipeStart}
       onPointerMove={onSwipeMove}
       onPointerUpCapture={onSwipeEnd}
@@ -603,7 +744,7 @@ export function Game() {
         height={SCREEN_HEIGHT}
         className="absolute top-1/2 left-1/2 h-[calc(var(--u)*280)] w-[calc(var(--u)*180)] max-w-none -translate-1/2 [image-rendering:pixelated]"
         role="img"
-        aria-label={endless ? t.endlessCanvas : t.canvas}
+        aria-label={loftLook ? t.endlessCanvas : t.canvas}
       />
       <main
         lang={lang}
@@ -622,9 +763,12 @@ export function Game() {
                 <Languages size={18} aria-hidden="true" /> {lang === "es" ? "English" : "Español"}
               </GameButton>
               <nav className={MENU} aria-label={t.menuLabel}>
-                <button type="button" className={cn(MODE_SWITCH, "justify-self-end landscape:left-full landscape:ml-3")} onClick={() => setMode("endless")}>
-                  {t.endless} <ChevronRight size={22} aria-hidden="true" />
-                </button>
+                <div className="flex justify-between gap-2">
+                  {duelsButton("landscape:absolute landscape:right-full landscape:mr-3")}
+                  <button type="button" className={cn(MODE_SWITCH, "landscape:left-full landscape:ml-3")} onClick={() => setMode("endless")}>
+                    {t.endless} <ChevronRight size={22} aria-hidden="true" />
+                  </button>
+                </div>
                 {purse("levels")}
                 <GameButton main onClick={() => prepare(unlocked)}>{unlocked > 1 ? t.resume(unlocked) : t.start}</GameButton>
                 <div className="grid grid-cols-2 gap-1.5 short:grid-cols-3">
@@ -649,9 +793,12 @@ export function Game() {
             <MenuPage of="endless" at={1} active={mode === "endless"}>
               <h2 className={PAPER_TITLE}>{t.endlessTitle[0]}<br />{t.endlessTitle[1]}</h2>
               <nav className={MENU} aria-label={t.menuLabel}>
-                <button type="button" className={cn(MODE_SWITCH, "justify-self-start landscape:right-full landscape:mr-3")} onClick={() => setMode("levels")}>
-                  <ChevronLeft size={22} aria-hidden="true" /> {t.levelsMode}
-                </button>
+                <div className="flex justify-between gap-2">
+                  <button type="button" className={cn(MODE_SWITCH, "landscape:right-full landscape:mr-3")} onClick={() => setMode("levels")}>
+                    <ChevronLeft size={22} aria-hidden="true" /> {t.levelsMode}
+                  </button>
+                  {duelsButton("landscape:absolute landscape:left-full landscape:ml-3")}
+                </div>
                 {purse("endless")}
                 <GameButton main onClick={prepareEndless}>{t.playEndless}</GameButton>
                 <GameButton className="bg-(color:--gold) hover:bg-(color:--gold-soft)" onClick={() => openRanking("menu")}>{t.ranking}</GameButton>
@@ -699,6 +846,50 @@ export function Game() {
             </div>
             <GameButton onClick={() => goTo(rankingFrom)}>{t.back}</GameButton>
           </div>
+        )}
+        {phase === "duels" && (
+          <div className={NOTEBOOK}>
+            <h2 className="text-left text-4xl leading-8 text-(color:--accent)">{t.duels}</h2>
+            {linkNote && <p role="alert" className="border-2 border-(color:--ink) bg-(color:--gold-soft) px-2 py-1 text-left text-xl leading-5">{linkNote}</p>}
+            {copied && <p role="status" className="text-left text-xl leading-5">{t.copied}</p>}
+            <DuelList
+              t={t}
+              me={name}
+              duels={duels.data}
+              failed={duels.isError}
+              onAnswer={(duel: Duel) => prepareDuel(answerTo(duel))}
+              onShare={(duel: Duel) => void shareDuel(duel.id)}
+            />
+            <GameButton main onClick={() => goTo("rivals")}>{t.challenge}</GameButton>
+            <GameButton onClick={() => goTo("menu")}>{t.back}</GameButton>
+          </div>
+        )}
+        {phase === "rivals" && (
+          <div className={NOTEBOOK}>
+            <h2 className="pr-12 text-left text-4xl leading-8 text-(color:--accent)">{t.pickRival}</h2>
+            <RivalPicker t={t} me={name} onPick={(rival) => prepareDuel(newChallenge(rival))} />
+            <GameButton onClick={() => goTo("duels")}>{t.back}</GameButton>
+          </div>
+        )}
+        {phase === "duelEnd" && active && (
+          <Ticket title={outcome ? t.duelOutcome[outcome] : t.timeUp}>
+            <p className="text-2xl leading-6 [overflow-wrap:anywhere]">
+              {active.duel ? <>{name} <b className="text-(color:--accent)">{hud.score}</b><br />{active.to} <b className="text-(color:--accent)">{active.duel.from.score}</b></> : t.points(hud.score)}
+            </p>
+            {hud.coins > 0 && <CoinsEarned text={t.coins(hud.coins)} />}
+            <p role="status" className="text-lg leading-5 [overflow-wrap:anywhere]">
+              {copied ? t.copied : delivery === "sending" ? t.duelSending : delivery === "unsent" ? t.duelUnsent : delivery === "rejected" ? t.duelRejected : active.duel ? t.resultSent : active.to ? t.duelSent(active.to) : t.duelLinkReady}
+            </p>
+            {active.duel ? (
+              <GameButton main onClick={() => prepareDuel(newChallenge(active.to))}>{t.rematch}</GameButton>
+            ) : (
+              <GameButton main disabled={delivery !== "sent"} className="disabled:opacity-60" onClick={() => void shareDuel(active.id)}>{t.share}</GameButton>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <GameButton className="px-1" onClick={() => leaveDuel("duels")}>{t.duels}</GameButton>
+              <GameButton className="px-1" onClick={() => leaveDuel("menu")}>{t.menu}</GameButton>
+            </div>
+          </Ticket>
         )}
         {phase === "shop" && (
           <div className={NOTEBOOK}>
@@ -769,11 +960,17 @@ export function Game() {
         )}
         {inGame && (
           <>
-            <p className="sr-only" role="status">{endless ? t.stars(hud.lives) : t.feathers(hud.lives)}</p>
+            {!inDuel && <p className="sr-only" role="status">{endless ? t.stars(hud.lives) : t.feathers(hud.lives)}</p>}
             <div className="absolute top-0 left-[32.2%] grid h-[14.8%] w-[41.1%] place-content-center leading-none">
-              <p className="text-[calc(var(--u)*10.8)]">{endless ? t.endless : t.level(level)}</p>
+              <p className={cn("text-[calc(var(--u)*10.8)]", inDuel && hud.clock !== null && hud.clock <= 10 && "text-(color:--accent)")}>{inDuel ? t.seconds(hud.clock ?? 0) : endless ? t.endless : t.level(level)}</p>
               <p data-testid="score" className="text-[calc(var(--u)*19.8)] leading-[0.75] text-(color:--accent)">{hud.score}</p>
-              <p className="text-[calc(var(--u)*10.8)]">{endless ? hud.served : `${hud.served}/${config.goal}`} {t.eggs}</p>
+              {inDuel && hud.rival !== null ? (
+                <p className="flex max-w-[calc(var(--u)*70)] justify-center gap-[calc(var(--u)*3)] text-[calc(var(--u)*10.8)]">
+                  <span className="truncate">{active.to}</span> <span data-testid="rival">{hud.rival}</span>
+                </p>
+              ) : (
+                <p className="text-[calc(var(--u)*10.8)]">{endless || inDuel ? hud.served : `${hud.served}/${config.goal}`} {t.eggs}</p>
+              )}
             </div>
             <div className="absolute top-[90.4%] left-[5.6%] grid h-[7.5%] w-[33.3%] content-center pl-[1.5%] text-left text-[calc(var(--u)*10.1)] leading-none">
               {panCount === 1 ? (
@@ -798,7 +995,7 @@ export function Game() {
             {coins}
           </p>
         )}
-        {phase === "playing" && (hud.seasoned > 0 || stock.condimentos > 0) && (
+        {phase === "playing" && !inDuel && (hud.seasoned > 0 || stock.condimentos > 0) && (
           <button
             type="button"
             aria-label={hud.seasoned > 0 ? t.seasonedLeft(hud.seasoned) : t.season(stock.condimentos)}
@@ -862,7 +1059,15 @@ export function Game() {
             <GameButton onClick={() => goTo("menu")}>{t.later}</GameButton>
           </Ticket>
         )}
-        {phase === "intro" && (
+        {phase === "intro" && active && (
+          <Ticket title={active.to ? t.versus(active.to) : t.versusAnyone}>
+            <p className="text-2xl leading-6">{t.duelRules[0]}</p>
+            <p className="text-xl leading-5">{t.duelRules[1]}<br />{t.duelFair}</p>
+            <GameButton main onClick={start}>{t.cook}</GameButton>
+            <GameButton onClick={() => leaveDuel("duels")}>{t.back}</GameButton>
+          </Ticket>
+        )}
+        {phase === "intro" && !active && (
           <Ticket title={endless ? t.endless : t.order(level)}>
             <p className="text-2xl leading-6">
               {endless ? t.endlessLines[0] : `${config.goal} ${t.eggs}`}<br />

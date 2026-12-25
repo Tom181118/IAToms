@@ -399,7 +399,7 @@ export function drawGame(ctx: Ctx, margin: Margin, world: World, plated: Recipe 
   kitchen.cook(ctx, 23, 23, moodOf(world), watched.x > 60 ? 1 : 0, time);
   drawPaper(ctx, 58, 0, 74, 41, kitchen.paperShade);
   drawPin(ctx, 95, kitchen.pin);
-  for (let i = 0; i < LIVES; i++) kitchen.life(ctx, 155 + i * 9, 40, i < world.lives);
+  if (world.clock === null) for (let i = 0; i < LIVES; i++) kitchen.life(ctx, 155 + i * 9, 40, i < world.lives);
   kitchen.stove(ctx, spots, pans.map((pan) => pan.flame));
   drawPaper(ctx, 10, 253, 60, 21, kitchen.paperShade);
   if (plated) drawEgg(ctx, plated, 1, 3, { x: PLATE.x, y: PLATE.y, scale: 0.34 });

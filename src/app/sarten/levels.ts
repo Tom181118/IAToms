@@ -44,6 +44,9 @@ const endlessPace = (served: number) => 1 - 0.5 ** (served / 45);
 /** Pulso de la música del modo infinito: acelera a la par que la cocción. */
 export const endlessTempo = (served: number) => 88 + 110 * endlessPace(served);
 
+/** Pulso de la música de un reto, más urgente según se acaba el tiempo. */
+export const duelTempo = (left: number, total: number) => 108 + 60 * (1 - left / total);
+
 /** Modo infinito: no hay meta y la dificultad sube con cada huevo servido, sin dejar de acelerar. */
 export function endlessConfig(served: number): Level {
   const progress = Math.min(1, served / 60);
