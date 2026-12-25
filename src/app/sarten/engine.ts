@@ -1,151 +1,181 @@
-import { type Food, foods } from "./foods";
+import type { Recipe } from "./eggs";
+import { type Level, levelConfig } from "./levels";
 
 /** Reglas del juego, sin dibujo ni navegador. Tiempos en segundos; la cocción va de 0 (crudo) a 1 (quemado). */
 export const STEP = 1 / 120;
 export const LIVES = 3;
-export const ENTER_SECONDS = 0.35;
-export const FLIP_SECONDS = 0.6;
-export const LEAVE_SECONDS = 0.55;
+export const ENTER_SECONDS = 0.45;
+export const ACTION_SECONDS = 0.8;
+export const LEAVE_SECONDS = 0.65;
+/** Las sartenes no empiezan todas a la vez. */
+const STAGGER_SECONDS = 1.3;
 
-const FLAME_SPEED = { 1: 0.7, 2: 1, 3: 1.4 } as const;
+const FLAME_SPEED = { 1: 0.75, 2: 1, 3: 1.3 } as const;
 export type Flame = keyof typeof FLAME_SPEED;
 
 export type Verdict = "raw" | "good" | "perfect" | "burnt";
-export type Phase = "entering" | "cooking" | "flipping" | "leaving";
+export type PanPhase = "entering" | "cooking" | "acting" | "leaving";
 
-export type World = {
-  food: Food;
-  /** Cocción de cada lado. */
-  cooked: [number, number];
-  /** Lado que está tocando la sartén. */
-  side: 0 | 1;
-  phase: Phase;
-  /** Segundos en la fase actual. */
+export type Pan = {
+  recipe: Recipe;
+  /** 0 antes de voltear, revolver o doblar; 1 después. */
+  stage: 0 | 1;
+  cooked: number;
+  phase: PanPhase;
+  /** Segundos en la fase actual. Negativo: aún no llega el huevo. */
   phaseTime: number;
   flame: Flame;
-  /** Segundos hasta que la estufa cambie de fuego. */
+  /** Segundos hasta que cambie el fuego. */
   flameFor: number;
+  /** Cómo salió el último toque. */
+  verdict: Verdict | null;
+};
+
+export type World = {
+  level: number;
+  config: Level;
+  pans: Pan[];
   score: number;
   lives: number;
   /** Perfectos seguidos. */
   streak: number;
   served: number;
-  /** Cómo salió el último toque. */
-  verdict: Verdict | null;
-  over: boolean;
+  status: "playing" | "won" | "lost";
 };
 
 const pick = <T>(items: readonly T[], random: () => number) => items[Math.min(Math.floor(random() * items.length), items.length - 1)];
 
-export const createWorld = (): World => ({
-  food: foods[0],
-  cooked: [0, 0],
-  side: 0,
-  phase: "entering",
-  phaseTime: 0,
-  flame: 2,
-  flameFor: 4,
-  score: 0,
-  lives: LIVES,
-  streak: 0,
-  served: 0,
-  verdict: null,
-  over: false,
-});
-
-/** Aprieta rápido al principio y luego cada vez más despacio, sin volverse imposible. */
-export function difficulty(served: number) {
-  const progress = 1 - Math.exp(-served / 12);
-  const good = 0.3 - 0.1 * progress;
-  const perfect = 0.11 - 0.04 * progress;
-  const middle = 0.7;
+export function createWorld(level = 1, score = 0, random: () => number = Math.random): World {
+  const config = levelConfig(level);
   return {
-    /** Segundos hasta quemarse con fuego medio. */
-    seconds: 2.8 - 1.3 * progress,
-    good: [middle - good / 2, middle + good / 2] as const,
-    perfect: [middle - perfect / 2, middle + perfect / 2] as const,
+    level,
+    config,
+    pans: Array.from({ length: config.pans }, (_, i): Pan => ({
+      // El primer huevo es siempre de la receta más nueva.
+      recipe: i === 0 ? config.recipes[config.recipes.length - 1] : pick(config.recipes, random),
+      stage: 0,
+      cooked: 0,
+      phase: "entering",
+      phaseTime: -i * STAGGER_SECONDS,
+      flame: 2,
+      flameFor: 4 + random() * 3,
+      verdict: null,
+    })),
+    score,
+    lives: LIVES,
+    streak: 0,
+    served: 0,
+    status: "playing",
   };
 }
 
-export function judge(cooked: number, served: number): Verdict {
-  const { good, perfect } = difficulty(served);
+export function judge(cooked: number, { good, perfect }: Level): Verdict {
   if (cooked < good[0]) return "raw";
   if (cooked > good[1]) return "burnt";
   return cooked >= perfect[0] && cooked <= perfect[1] ? "perfect" : "good";
 }
 
+export const isFailure = (verdict: Verdict | null) => verdict === "raw" || verdict === "burnt";
+
 /** Un perfecto vale 2, y cada perfecto seguido suma 1 más, hasta 5. */
 export const pointsFor = (verdict: Verdict, streak: number) =>
   verdict === "perfect" ? Math.min(5, 1 + streak) : verdict === "good" ? 1 : 0;
 
-function enter(world: World, phase: Phase) {
-  world.phase = phase;
-  world.phaseTime = 0;
+/** El nivel ya está decidido y solo falta que termine la última animación. */
+const decided = (world: World) => world.lives <= 0 || world.served >= world.config.goal;
+
+function enter(pan: Pan, phase: PanPhase) {
+  pan.phase = phase;
+  pan.phaseTime = 0;
 }
 
-function resolve(world: World, verdict: Verdict) {
-  world.verdict = verdict;
-  if (verdict === "raw" || verdict === "burnt") {
+function resolve(world: World, pan: Pan, verdict: Verdict) {
+  pan.verdict = verdict;
+  if (isFailure(verdict)) {
     world.streak = 0;
     world.lives -= 1;
-    enter(world, "leaving");
+    enter(pan, "leaving");
     return;
   }
   world.streak = verdict === "perfect" ? world.streak + 1 : 0;
   world.score += pointsFor(verdict, world.streak);
-  if (world.side === 0) {
-    enter(world, "flipping");
+  if (pan.stage === 0) {
+    enter(pan, "acting");
   } else {
     world.served += 1;
-    enter(world, "leaving");
+    enter(pan, "leaving");
   }
 }
 
-/** Voltea o sirve la comida. Devuelve el resultado, o `null` si no había nada que hacer. */
-export function toss(world: World): Verdict | null {
-  if (world.over || world.phase !== "cooking") return null;
-  // La dificultad se lee antes de contar el plato: es la que se veía en pantalla.
-  const verdict = judge(world.cooked[world.side], world.served);
-  resolve(world, verdict);
+/** Voltea, revuelve, dobla o sirve. Devuelve el resultado, o `null` si no había nada que hacer. */
+export function act(world: World, index: number): Verdict | null {
+  const pan = world.pans[index];
+  if (world.status !== "playing" || decided(world) || pan?.phase !== "cooking") return null;
+  const verdict = judge(pan.cooked, world.config);
+  resolve(world, pan, verdict);
   return verdict;
 }
 
-function turnKnob(world: World, random: () => number) {
-  const others = ([1, 2, 3] as const).filter((flame) => flame !== world.flame);
-  // Los primeros platos van a fuego medio para aprender.
-  if (world.served >= 2) world.flame = pick(others, random);
-  world.flameFor = 2 + random() * 2.5;
+/** La sartén que más urge, para jugar con una sola tecla. */
+export function mostCooked(world: World) {
+  let best = 0;
+  let cooked = -1;
+  world.pans.forEach((pan, i) => {
+    if (pan.phase === "cooking" && pan.cooked > cooked) {
+      best = i;
+      cooked = pan.cooked;
+    }
+  });
+  return best;
 }
 
-/** Avanza la partida `STEP` segundos. Devuelve "burnt" si la comida se quemó sola. */
-export function step(world: World, random: () => number = Math.random): "burnt" | null {
-  if (world.over) return null;
-  world.phaseTime += STEP;
+export type StepEvent = "cracked" | "burnt";
 
-  if (world.phase === "cooking") {
-    world.flameFor -= STEP;
-    if (world.flameFor <= 0) turnKnob(world, random);
-    const rate = (FLAME_SPEED[world.flame] * world.food.speed) / difficulty(world.served).seconds;
-    const cooked = Math.min(1, world.cooked[world.side] + rate * STEP);
-    world.cooked[world.side] = cooked;
-    if (cooked >= 1) {
-      resolve(world, "burnt");
-      return "burnt";
+function stepPan(world: World, pan: Pan, random: () => number): StepEvent | null {
+  // Con el nivel decidido, lo demás se queda quieto: nada se quema a última hora.
+  if (decided(world) && pan.phase === "cooking") return null;
+  pan.phaseTime += STEP;
+
+  if (pan.phase === "cooking") {
+    pan.flameFor -= STEP;
+    if (world.config.flamesChange && pan.flameFor <= 0) {
+      pan.flame = pick(([1, 2, 3] as const).filter((flame) => flame !== pan.flame), random);
+      pan.flameFor = 3 + random() * 3;
     }
-  } else if (world.phase === "entering" && world.phaseTime >= ENTER_SECONDS) {
-    enter(world, "cooking");
-  } else if (world.phase === "flipping" && world.phaseTime >= FLIP_SECONDS) {
-    world.side = 1;
-    enter(world, "cooking");
-  } else if (world.phase === "leaving" && world.phaseTime >= LEAVE_SECONDS) {
-    if (world.lives <= 0) {
-      world.over = true;
+    pan.cooked = Math.min(1, pan.cooked + (FLAME_SPEED[pan.flame] / world.config.seconds) * STEP);
+    if (pan.cooked < 1) return null;
+    resolve(world, pan, "burnt");
+    return "burnt";
+  }
+  if (pan.phase === "entering" && pan.phaseTime >= ENTER_SECONDS) {
+    enter(pan, "cooking");
+    return "cracked";
+  }
+  if (pan.phase === "acting" && pan.phaseTime >= ACTION_SECONDS) {
+    pan.stage = 1;
+    pan.cooked = 0;
+    enter(pan, "cooking");
+  } else if (pan.phase === "leaving" && pan.phaseTime >= LEAVE_SECONDS) {
+    if (decided(world)) {
+      world.status = world.lives <= 0 ? "lost" : "won";
       return null;
     }
-    world.food = pick(foods.filter((food) => food !== world.food), random);
-    world.cooked = [0, 0];
-    world.side = 0;
-    enter(world, "entering");
+    pan.recipe = pick(world.config.recipes, random);
+    pan.stage = 0;
+    pan.cooked = 0;
+    pan.verdict = null;
+    enter(pan, "entering");
   }
   return null;
+}
+
+/** Avanza la partida `STEP` segundos y devuelve lo que pasó, para los sonidos. */
+export function step(world: World, random: () => number = Math.random): StepEvent[] {
+  const events: StepEvent[] = [];
+  for (const pan of world.pans) {
+    if (world.status !== "playing") break;
+    const event = stepPan(world, pan, random);
+    if (event) events.push(event);
+  }
+  return events;
 }

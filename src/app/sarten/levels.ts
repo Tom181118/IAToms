@@ -1,0 +1,59 @@
+import { type Recipe, recipes } from "./eggs";
+
+export const LAST_LEVEL = 20;
+export const LEVELS_PER_PAN = 5;
+
+export type Level = {
+  pans: number;
+  /** Huevos que hay que servir. */
+  goal: number;
+  /** Segundos hasta quemarse con fuego medio. */
+  seconds: number;
+  recipes: Recipe[];
+  /** El fuego de cada sartén sube y baja solo. */
+  flamesChange: boolean;
+  good: readonly [number, number];
+  perfect: readonly [number, number];
+};
+
+export function levelConfig(level: number): Level {
+  const progress = (level - 1) / (LAST_LEVEL - 1);
+  const block = Math.floor((level - 1) / LEVELS_PER_PAN);
+  const pans = block + 1;
+  const good = 0.32 - 0.08 * progress;
+  const perfect = 0.12 - 0.04 * progress;
+  const middle = 0.68;
+  return {
+    pans,
+    goal: pans * 3 + ((level - 1) % LEVELS_PER_PAN),
+    seconds: 7.5 - 3.7 * progress,
+    recipes: recipes.filter((recipe) => recipe.fromLevel <= level),
+    flamesChange: level >= 4,
+    good: [middle - good / 2, middle + good / 2],
+    perfect: [middle - perfect / 2, middle + perfect / 2],
+  };
+}
+
+/** Lo que estrena un nivel, para anunciarlo antes de empezar. */
+export function newsFor(level: number): string | null {
+  const recipe = recipes.find((recipe) => recipe.fromLevel === level);
+  if (level === 1) return null;
+  if (recipe) return `Nuevo: ${recipe.name.toLowerCase()}`;
+  if ((level - 1) % LEVELS_PER_PAN === 0) return `¡Ahora con ${levelConfig(level).pans} sartenes!`;
+  return level === 4 ? "Ojo: el fuego sube y baja" : null;
+}
+
+const UNLOCKED_KEY = "sarten:nivel";
+type Store = Pick<Storage, "getItem" | "setItem">;
+
+export function readUnlocked(store: Store) {
+  const saved = Math.floor(Number(store.getItem(UNLOCKED_KEY)));
+  return saved >= 1 ? Math.min(saved, LAST_LEVEL) : 1;
+}
+
+/** Superar un nivel abre el siguiente. Devuelve el último abierto. */
+export function unlockAfter(store: Store, level: number) {
+  const unlocked = Math.min(LAST_LEVEL, Math.max(readUnlocked(store), level + 1));
+  store.setItem(UNLOCKED_KEY, String(unlocked));
+  return unlocked;
+}

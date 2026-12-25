@@ -18,6 +18,25 @@ export function frequency(note: string) {
 const STEP_SECONDS = 60 / 138 / 2;
 const LOOKAHEAD = 0.15;
 
+/** Fritura: siseo de aceite que sube y baja, con chasquidos sueltos. Suena en bucle. */
+export function fryingBuffer(ctx: BaseAudioContext) {
+  const buffer = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  let value = 0;
+  let pop = 0;
+  for (let i = 0; i < data.length; i++) {
+    // Cada valor se mantiene dos muestras: ruido áspero, de consola antigua.
+    if (i % 2 === 0) value = Math.random() * 2 - 1;
+    if (Math.random() < 28 / ctx.sampleRate) pop = 0.5 + Math.random() * 0.5;
+    pop *= 1 - 260 / ctx.sampleRate;
+    // Vueltas enteras en los 3 segundos, para que el bucle no se note.
+    const phase = (i / data.length) * Math.PI * 2;
+    const swell = 0.3 + 0.06 * Math.sin(phase * 4) + 0.05 * Math.sin(phase * 11);
+    data[i] = value * Math.min(1, swell + pop);
+  }
+  return buffer;
+}
+
 export type Sound = ReturnType<typeof createSound>;
 
 export function createSound() {
@@ -36,9 +55,14 @@ export function createSound() {
   sizzle.gain.value = 0;
   sizzle.connect(master);
   const pan = ctx.createBufferSource();
-  pan.buffer = hiss;
+  pan.buffer = fryingBuffer(ctx);
   pan.loop = true;
-  pan.connect(sizzle);
+  // Sin graves suena a aceite y no a viento.
+  const crisp = ctx.createBiquadFilter();
+  crisp.type = "highpass";
+  crisp.frequency.value = 1500;
+  pan.connect(crisp);
+  crisp.connect(sizzle);
   pan.start();
 
   function envelope(out: AudioNode, time: number, length: number, volume: number) {
@@ -118,9 +142,24 @@ export function createSound() {
       timer = setInterval(schedule, 40);
     },
     stopMusic,
-    /** Chisporroteo de la sartén, de 0 a 1. */
+    /** Volumen de la fritura, de 0 a 1. */
     sizzle(level: number) {
-      sizzle.gain.setTargetAtTime(level * 0.05, ctx.currentTime, 0.03);
+      sizzle.gain.setTargetAtTime(level * 0.3, ctx.currentTime, 0.06);
+    },
+    /** Cáscara que se rompe y huevo que cae en el aceite. */
+    crack() {
+      const now = ctx.currentTime;
+      noise(master, now, 0.03, 0.3);
+      noise(master, now + 0.05, 0.04, 0.35);
+      tone(master, "square", 900, 300, now, 0.05, 0.08);
+      noise(master, now + 0.1, 0.6, 0.16);
+    },
+    /** Cuchara raspando la sartén. */
+    stir() {
+      for (let i = 0; i < 4; i++) noise(master, ctx.currentTime + i * 0.18, 0.12, 0.14);
+    },
+    win() {
+      melody(["C5", "E5", "G5", "C6", "G5", "C6"], 0.1, 0.2);
     },
     good() {
       tone(master, "square", 260, 780, ctx.currentTime, 0.16, 0.12);
