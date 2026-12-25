@@ -57,7 +57,7 @@ export const vehicles: Vehicle[] = [
     ],
   },
   {
-    name: "Autogiro Cavalon",
+    name: "Autogyro",
     from: 8,
     center: { x: 19, y: 7 },
     rotor: { x: 0, y: -9 },
