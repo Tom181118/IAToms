@@ -12,6 +12,9 @@ const KEY: Record<string, string> = {
   L: COLORS.slate,
   K: COLORS.slateDark,
   R: COLORS.red,
+  B: COLORS.glass,
+  O: COLORS.olive,
+  o: COLORS.oliveDark,
 };
 
 type Point = { x: number; y: number };
@@ -29,12 +32,13 @@ export type Vehicle = {
   center: Point;
   /** Piezas que se mueven, relativas al centro. */
   rotor?: Point;
-  propeller?: Point;
+  propellers?: (Point & { reach?: number })[];
   tailRotor?: Point;
   flame?: Point;
   debris: string[];
 };
 
+/** Naves del nivel Ciudad. */
 export const vehicles: Vehicle[] = [
   {
     id: "helicoptero",
@@ -68,7 +72,7 @@ export const vehicles: Vehicle[] = [
     price: 8,
     center: { x: 19, y: 7 },
     rotor: { x: 0, y: -9 },
-    propeller: { x: -8, y: -1 },
+    propellers: [{ x: -8, y: -1 }],
     debris: [COLORS.yellow, COLORS.bronze],
     rows: [
       "...................G",
@@ -92,7 +96,7 @@ export const vehicles: Vehicle[] = [
     from: 20,
     price: 19,
     center: { x: 18, y: 6 },
-    propeller: { x: 11, y: 1 },
+    propellers: [{ x: 11, y: 1 }],
     debris: [COLORS.white, COLORS.red],
     rows: [
       "WW",
@@ -156,25 +160,30 @@ export const vehicles: Vehicle[] = [
   },
 ];
 
-export const vehicleAt = (score: number) => vehicles.findLast((vehicle) => score >= vehicle.from) ?? vehicles[0];
+export const vehicleAt = (fleet: Vehicle[], score: number) =>
+  fleet.findLast((vehicle) => score >= vehicle.from) ?? fleet[0];
 
 /** Nave que toca con ese puntaje si se empezó con `start`: nunca se cambia a una peor. */
-export function shipFor(score: number, start: Vehicle) {
-  const earned = vehicleAt(score);
+export function shipFor(fleet: Vehicle[], score: number, start: Vehicle) {
+  const earned = vehicleAt(fleet, score);
   return earned.from > start.from ? earned : start;
 }
 
 type Pixel = Point & { color: string };
-const pixels = new Map<Vehicle, Pixel[]>(
-  vehicles.map((vehicle) => [
-    vehicle,
-    vehicle.rows.flatMap((row, y) =>
+const cache = new Map<Vehicle, Pixel[]>();
+
+function pixelsOf(vehicle: Vehicle) {
+  let pixels = cache.get(vehicle);
+  if (!pixels) {
+    pixels = vehicle.rows.flatMap((row, y) =>
       [...row].flatMap((char, x) =>
         char === "." ? [] : [{ x: x - vehicle.center.x, y: y - vehicle.center.y, color: KEY[char] }],
       ),
-    ),
-  ]),
-);
+    );
+    cache.set(vehicle, pixels);
+  }
+  return pixels;
+}
 
 /**
  * `tilt`: -1 sube, 0 recto, 1 cae. Sin rotar: se desplazan columnas enteras, como en los sprites de antes.
@@ -190,7 +199,7 @@ export function drawVehicle(
   glow: boolean,
 ) {
   const shift = (px: number) => Math.round((px / 9) * tilt);
-  const body = pixels.get(vehicle)!;
+  const body = pixelsOf(vehicle);
 
   ctx.fillStyle = COLORS.black;
   for (const p of body) ctx.fillRect(x + p.x - 1, y + p.y + shift(p.x) - 1, 3, 3);
@@ -214,10 +223,9 @@ export function drawVehicle(
     if (odd) ctx.fillRect(tx - 3, ty, 7, 1);
     else ctx.fillRect(tx, ty - 3, 1, 7);
   }
-  if (vehicle.propeller) {
-    const reach = odd ? 5 : 2;
-    const py = y + vehicle.propeller.y + shift(vehicle.propeller.x);
-    ctx.fillRect(x + vehicle.propeller.x, py - reach, 1, reach * 2 + 1);
+  for (const propeller of vehicle.propellers ?? []) {
+    const reach = odd ? (propeller.reach ?? 5) : 2;
+    ctx.fillRect(x + propeller.x, y + propeller.y + shift(propeller.x) - reach, 1, reach * 2 + 1);
   }
   if (vehicle.flame) {
     const fx = x + vehicle.flame.x;

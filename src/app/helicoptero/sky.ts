@@ -74,7 +74,7 @@ const SUNSET_END = 19;
 /** Los colores cambian a saltos, como al cambiar de paleta en una consola. */
 const FADE_STEPS = 6;
 
-function mix(from: string, to: string, amount: number) {
+export function mix(from: string, to: string, amount: number) {
   const channel = (color: string, i: number) => Number.parseInt(color.slice(i, i + 2), 16);
   const part = (i: number) =>
     Math.round(channel(from, i) + (channel(to, i) - channel(from, i)) * amount)

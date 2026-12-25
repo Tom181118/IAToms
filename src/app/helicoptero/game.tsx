@@ -9,6 +9,7 @@ import { addCoins, coinsFor } from "./coins";
 import { draw } from "./draw";
 import { clearTowers, createWorld, lift, revive, STEP, step } from "./engine";
 import { EXPLOSION_SECONDS } from "./explosion";
+import { type Level, levels, readLevel, saveLevel } from "./levels";
 import { LevelsScreen, MenuScreen, PixelButton, ShopScreen } from "./menu";
 import { PowerIcon } from "./power-icon";
 import { buyPowerUp, CLEAR_SECONDS, EMPTY_STOCK, type PowerUp, spendPowerUp } from "./powerups";
@@ -27,6 +28,8 @@ type Phase = Screen | "ready" | "playing" | "exploding" | "over";
 
 export function Game() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const levelRef = useRef(levels[0]);
+  const [level, setLevel] = useState(levels[0]);
   const worldRef = useRef(createWorld());
   const phaseRef = useRef<Phase>("menu");
   const crashedAt = useRef(0);
@@ -48,17 +51,29 @@ export function Game() {
   const shipRef = useRef(vehicles[0]);
   const [startShip, setStartShip] = useState(vehicles[0]);
 
-  const refreshGarage = useCallback(() => setGarage(readGarage(localStorage)), []);
+  const refreshGarage = useCallback(() => setGarage(readGarage(localStorage, levelRef.current)), []);
 
   const prepareShip = useCallback(() => {
-    shipRef.current = readGarage(localStorage).selected;
+    shipRef.current = readGarage(localStorage, levelRef.current).selected;
     setStartShip(shipRef.current);
   }, []);
 
+  const resetGame = useCallback(() => {
+    worldRef.current = createWorld(levelRef.current.kinds);
+    prepareShip();
+    doubleRef.current = false;
+    setDouble(false);
+    setScore(0);
+    setGameCoins(0);
+    setClearLeft(0);
+  }, [prepareShip]);
+
   useEffect(() => {
     setMuted(localStorage.getItem(MUTED_KEY) === "1");
+    levelRef.current = readLevel(localStorage);
+    setLevel(levelRef.current);
     refreshGarage();
-    prepareShip();
+    resetGame();
     const onVisibility = () => (document.hidden ? soundRef.current?.pause() : soundRef.current?.unlock());
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
@@ -66,7 +81,7 @@ export function Game() {
       soundRef.current?.close();
       soundRef.current = null;
     };
-  }, [refreshGarage, prepareShip]);
+  }, [refreshGarage, resetGame]);
 
   function toggleMuted() {
     const next = !muted;
@@ -84,16 +99,6 @@ export function Game() {
     return soundRef.current;
   }, [muted]);
 
-  const resetGame = useCallback(() => {
-    worldRef.current = createWorld();
-    prepareShip();
-    doubleRef.current = false;
-    setDouble(false);
-    setScore(0);
-    setGameCoins(0);
-    setClearLeft(0);
-  }, [prepareShip]);
-
   /** Va a una pantalla del menú, o a "ready" para esperar el primer toque. */
   function goTo(next: Screen | "ready") {
     resetGame();
@@ -101,8 +106,16 @@ export function Game() {
     setPhase(next);
   }
 
+  function playLevel(next: Level) {
+    saveLevel(localStorage, next);
+    levelRef.current = next;
+    setLevel(next);
+    refreshGarage();
+    goTo("ready");
+  }
+
   function chooseShip(ship: Vehicle) {
-    const result = takeShip(localStorage, ship);
+    const result = takeShip(localStorage, levelRef.current, ship);
     if (result === "bought") wakeSound().upgrade();
     refreshGarage();
     prepareShip();
@@ -148,7 +161,7 @@ export function Game() {
       if (worldRef.current.distance === 0) {
         doubleRef.current = spendPowerUp(localStorage, "double");
         setDouble(doubleRef.current);
-        spendShip(localStorage);
+        spendShip(localStorage, levelRef.current);
         refreshGarage();
       }
     }
@@ -192,7 +205,8 @@ export function Game() {
           setGameCoins((total) => total + earned);
           setGarage((garage) => ({ ...garage, coins }));
         }
-        if (shipFor(world.score, shipRef.current) !== shipFor(before, shipRef.current)) soundRef.current?.upgrade();
+        const { fleet } = levelRef.current;
+        if (shipFor(fleet, world.score, shipRef.current) !== shipFor(fleet, before, shipRef.current)) soundRef.current?.upgrade();
         else if (earned > 0) soundRef.current?.coin();
       }
       if (phaseRef.current === "playing") {
@@ -213,7 +227,7 @@ export function Game() {
 
       if (phaseRef.current === "shop") drawHangar(ctx!, shipRef.current, now / 1000);
       else if (phaseRef.current === "menu" || phaseRef.current === "levels") drawAirport(ctx!, shipRef.current, now / 1000);
-      else draw(ctx!, world, shipRef.current, now / 1000, crashAge, calm);
+      else draw(ctx!, world, levelRef.current, shipRef.current, now / 1000, crashAge, calm);
       frame = requestAnimationFrame(loop);
     }
     frame = requestAnimationFrame(loop);
@@ -243,14 +257,22 @@ export function Game() {
             <p data-testid="score" className="absolute inset-x-0 top-4 text-3xl">
               {score}
             </p>
-            <p className="absolute inset-x-0 top-15 text-[10px]">{shipFor(score, startShip).name}</p>
+            <p className="absolute inset-x-0 top-15 text-[10px]">{shipFor(level.fleet, score, startShip).name}</p>
           </>
         )}
         {phase === "menu" && (
           <MenuScreen onPlay={() => goTo("ready")} onShop={() => goTo("shop")} onLevels={() => goTo("levels")} />
         )}
-        {phase === "shop" && <ShopScreen garage={garage} onChooseShip={chooseShip} onBuyPowerUp={buy} onBack={() => goTo("menu")} />}
-        {phase === "levels" && <LevelsScreen onPlay={() => goTo("ready")} onBack={() => goTo("menu")} />}
+        {phase === "shop" && (
+          <ShopScreen
+            garage={garage}
+            level={level}
+            onChooseShip={chooseShip}
+            onBuyPowerUp={buy}
+            onBack={() => goTo("menu")}
+          />
+        )}
+        {phase === "levels" && <LevelsScreen current={level} onPlay={playLevel} onBack={() => goTo("menu")} />}
         <p className="absolute top-4 left-2 flex items-center gap-1 bg-black p-1.5 text-xs" aria-label={`${garage.coins} monedas`}>
           <CoinIcon />
           {garage.coins}

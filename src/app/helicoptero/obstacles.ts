@@ -1,6 +1,7 @@
 import { drawBurj, drawJinMao, drawJpMorgan, drawPetronas, drawShanghai, type Put } from "./landmarks";
 import { halfWidth, type Kind, TOWER_WIDTH } from "./shapes";
 import { COLORS } from "./sprites";
+import { drawTallTree } from "./trees";
 
 const WIDTH = TOWER_WIDTH / 2;
 const CENTER = WIDTH / 2;
@@ -72,6 +73,11 @@ const drawings: Record<Kind, (put: Put, length: number) => void> = {
   jpmorgan: drawJpMorgan,
   burj: drawBurj,
   petronas: drawPetronas,
+  sequoia: (put, length) => drawTallTree("sequoia", put, length),
+  pine: (put, length) => drawTallTree("pine", put, length),
+  oak: (put, length) => drawTallTree("oak", put, length),
+  birch: (put, length) => drawTallTree("birch", put, length),
+  baobab: (put, length) => drawTallTree("baobab", put, length),
 };
 
 /** Más largo que cualquier obstáculo; al pintar se recorta. */

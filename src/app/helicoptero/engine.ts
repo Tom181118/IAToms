@@ -1,4 +1,4 @@
-import { halfWidthAt, KINDS, type Kind, TOWER_WIDTH } from "./shapes";
+import { CITY_KINDS, halfWidthAt, type Kind, TOWER_WIDTH } from "./shapes";
 
 /** Reglas del juego, sin dibujo ni navegador. Unidades: píxeles lógicos y segundos. */
 export const WIDTH = 360;
@@ -15,6 +15,8 @@ const MARGIN = 60;
 
 export type Tower = { kind: Kind; x: number; center: number; gap: number; passed: boolean; removed: boolean };
 export type World = {
+  /** Obstáculos que pueden salir en este nivel. */
+  kinds: readonly Kind[];
   y: number;
   velocity: number;
   distance: number;
@@ -29,7 +31,8 @@ export type World = {
   towers: Tower[];
 };
 
-export const createWorld = (): World => ({
+export const createWorld = (kinds: readonly Kind[] = CITY_KINDS): World => ({
+  kinds,
   y: HEIGHT * 0.42,
   velocity: 0,
   distance: 0,
@@ -97,7 +100,7 @@ function nextTower(world: World, random: () => number): Tower {
   // Limita el salto entre huecos para que siempre se pueda pasar.
   const center = last ? clamp(target, last.center - maxShift, last.center + maxShift) : target;
   // No repite ninguno de los que aún están en pantalla.
-  const kinds = KINDS.filter((kind) => !world.towers.some((tower) => tower.kind === kind));
+  const kinds = world.kinds.filter((kind) => !world.towers.some((tower) => tower.kind === kind));
   return {
     kind: kinds[Math.min(Math.floor(random() * kinds.length), kinds.length - 1)],
     x: last ? last.x + spacing : WIDTH + 80,

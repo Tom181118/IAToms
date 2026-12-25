@@ -1,17 +1,21 @@
 import { addCoins, readCoins } from "./coins";
+import type { Level } from "./levels";
 import { readStock, type Stock } from "./powerups";
-import { type Vehicle, vehicles } from "./vehicles";
+import type { Vehicle } from "./vehicles";
 
+/** Naves compradas de todos los niveles. */
 const OWNED_KEY = "helicoptero:ships";
-const SELECTED_KEY = "helicoptero:ship";
+const selectedKey = (level: Level) => `helicoptero:ship:${level.id}`;
 
 export type Garage = { coins: number; owned: Vehicle[]; selected: Vehicle; stock: Stock };
 
-/** Lo que el jugador tiene guardado en este navegador. Las naves gratis siempre están incluidas. */
-export function readGarage(storage: Storage): Garage {
-  const ids = (storage.getItem(OWNED_KEY) ?? "").split(",");
-  const owned = vehicles.filter((ship) => ship.price === 0 || ids.includes(ship.id));
-  const selectedId = storage.getItem(SELECTED_KEY);
+const readIds = (storage: Storage) => (storage.getItem(OWNED_KEY) ?? "").split(",").filter(Boolean);
+
+/** Lo que el jugador tiene guardado en este navegador para un nivel. Las naves gratis siempre están incluidas. */
+export function readGarage(storage: Storage, level: Level): Garage {
+  const ids = readIds(storage);
+  const owned = level.fleet.filter((ship) => ship.price === 0 || ids.includes(ship.id));
+  const selectedId = storage.getItem(selectedKey(level));
   return {
     coins: readCoins(storage),
     owned,
@@ -21,21 +25,20 @@ export function readGarage(storage: Storage): Garage {
 }
 
 /** Elige la nave; si no es suya, la compra antes. No hace nada si no alcanza. */
-export function takeShip(storage: Storage, ship: Vehicle): "bought" | "selected" | "too-expensive" {
-  const { coins, owned } = readGarage(storage);
+export function takeShip(storage: Storage, level: Level, ship: Vehicle): "bought" | "selected" | "too-expensive" {
+  const { coins, owned } = readGarage(storage, level);
   const isOwned = owned.includes(ship);
   if (!isOwned) {
     if (coins < ship.price) return "too-expensive";
-    storage.setItem(OWNED_KEY, [...owned, ship].map(({ id }) => id).join(","));
+    storage.setItem(OWNED_KEY, [...readIds(storage), ship.id].join(","));
     addCoins(storage, -ship.price);
   }
-  storage.setItem(SELECTED_KEY, ship.id);
+  storage.setItem(selectedKey(level), ship.id);
   return isOwned ? "selected" : "bought";
 }
 
 /** Gasta la nave elegida al despegar: las de pago duran una partida. */
-export function spendShip(storage: Storage) {
-  const { owned, selected } = readGarage(storage);
-  if (selected.price === 0) return;
-  storage.setItem(OWNED_KEY, owned.filter((ship) => ship !== selected).map(({ id }) => id).join(","));
+export function spendShip(storage: Storage, level: Level) {
+  const { selected } = readGarage(storage, level);
+  storage.setItem(OWNED_KEY, readIds(storage).filter((id) => id !== selected.id).join(","));
 }

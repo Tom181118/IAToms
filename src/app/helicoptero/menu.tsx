@@ -1,10 +1,11 @@
 import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { cn } from "@/shared/lib/cn";
 import { CoinIcon } from "./coin-icon";
+import { type Level, levels } from "./levels";
 import { PowerIcon } from "./power-icon";
 import { type PowerUp, powerUps } from "./powerups";
 import type { Garage } from "./shop";
-import { drawVehicle, type Vehicle, vehicles } from "./vehicles";
+import { drawVehicle, type Vehicle } from "./vehicles";
 
 export function PixelButton({ className, ...props }: ComponentProps<"button">) {
   return (
@@ -57,11 +58,13 @@ const ROW = "flex w-full items-center gap-2 border-2 px-1 text-left";
 
 export function ShopScreen({
   garage,
+  level,
   onChooseShip,
   onBuyPowerUp,
   onBack,
 }: {
   garage: Garage;
+  level: Level;
   onChooseShip: (ship: Vehicle) => void;
   onBuyPowerUp: (powerUp: PowerUp) => void;
   onBack: () => void;
@@ -69,7 +72,9 @@ export function ShopScreen({
   const [tab, setTab] = useState<"ships" | "powers">("ships");
   return (
     <div className="absolute inset-0 flex flex-col gap-2 px-2 pt-16 pb-2">
-      <h2 className="absolute inset-x-0 top-5 text-sm">Hangar</h2>
+      <h2 className="absolute inset-x-0 top-4 grid gap-1.5 text-sm">
+        Hangar <span className="text-[8px]">{level.name}</span>
+      </h2>
       <div className="grid shrink-0 grid-cols-2 gap-1.5">
         {(["ships", "powers"] as const).map((id) => (
           <PixelButton
@@ -84,7 +89,7 @@ export function ShopScreen({
       </div>
       <ul className="grid min-h-0 flex-1 touch-pan-y content-start gap-1.5 overflow-y-auto">
         {tab === "ships" &&
-          vehicles.map((ship) => {
+          level.fleet.map((ship) => {
             const owned = garage.owned.includes(ship);
             const selected = garage.selected === ship;
             return (
@@ -139,12 +144,29 @@ export function ShopScreen({
   );
 }
 
-export function LevelsScreen({ onPlay, onBack }: { onPlay: () => void; onBack: () => void }) {
+export function LevelsScreen({
+  current,
+  onPlay,
+  onBack,
+}: {
+  current: Level;
+  onPlay: (level: Level) => void;
+  onBack: () => void;
+}) {
   return (
     <div className="absolute inset-0 flex flex-col gap-3 bg-black/75 px-4 pt-16 pb-2">
       <h2 className="text-sm">Niveles</h2>
       <div className="grid flex-1 content-start gap-3">
-        <PixelButton onClick={onPlay}>1. Ciudad</PixelButton>
+        {levels.map((level, i) => (
+          <PixelButton
+            key={level.id}
+            aria-pressed={level === current}
+            onClick={() => onPlay(level)}
+            className={cn(level === current && "border-[#f8b800] text-[#f8b800]")}
+          >
+            {i + 1}. {level.name}
+          </PixelButton>
+        ))}
         <p className="mt-2 text-[10px] leading-5">Más niveles próximamente</p>
       </div>
       <PixelButton className="shrink-0" onClick={onBack}>Volver</PixelButton>

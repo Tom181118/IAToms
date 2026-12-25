@@ -23,6 +23,8 @@ export const COLORS = {
   leaf: "#00a800",
   leafLight: "#58d854",
   leafDark: "#005800",
+  olive: "#64743c",
+  oliveDark: "#3c4824",
   brick: "#2c4c9c",
   brickLight: "#6888fc",
   brickDark: "#182c64",
