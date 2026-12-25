@@ -1,3 +1,6 @@
+import { createLounge, LOUNGE_STEPS, swingSeconds } from "./lounge";
+import { frequency } from "./notes";
+
 /** Tonada original en do mayor, a dos voces. "-" es silencio. */
 const LEAD =
   "C5 - E5 G5 - E5 C5 - D5 - F5 A5 - F5 D5 - E5 - G5 C6 - G5 E5 - D5 E5 D5 B4 G4 - - - " +
@@ -6,14 +9,6 @@ const BASS = "C3 G3 C3 G3 D3 A3 D3 A3 C3 G3 C3 G3 G2 D3 G2 B2 C3 G3 C3 G3 F2 C3 
 
 export const lead = LEAD.split(" ");
 export const bass = BASS.split(" ");
-
-const SEMITONES: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-
-export function frequency(note: string) {
-  const match = /^([A-G])(\d)$/.exec(note);
-  if (!match) throw new Error(`Nota no válida: ${note}`);
-  return 440 * 2 ** ((SEMITONES[match[1]] + (Number(match[2]) + 1) * 12 - 69) / 12);
-}
 
 const STEP_SECONDS = 60 / 138 / 2;
 const LOOKAHEAD = 0.15;
@@ -49,6 +44,8 @@ export function createSound() {
   for (let i = 0; i < data.length; i++) data[i] = i % 3 ? data[i - 1] : Math.random() * 2 - 1;
 
   let music: GainNode | null = null;
+  /** Pulso al que tiende el jazz del modo infinito. */
+  let tempo = 0;
   let timer: ReturnType<typeof setInterval> | undefined;
 
   const sizzle = ctx.createGain();
@@ -122,24 +119,39 @@ export function createSound() {
     setMuted(muted: boolean) {
       master.gain.value = muted ? 0 : 0.9;
     },
-    startMusic() {
+    /** Sin pulso suena la tonada de los niveles; con pulso, el jazz del modo infinito. */
+    startMusic(bpm?: number) {
       stopMusic();
       const out = ctx.createGain();
       out.connect(master);
       music = out;
+      const lounge = bpm ? createLounge(ctx, out) : null;
+      tempo = bpm ?? 0;
+      let current = tempo;
       let step = 0;
       let next = ctx.currentTime + 0.05;
       const schedule = () => {
         // Si el temporizador se retrasó, sigue desde ahora en vez de amontonar notas.
         if (next < ctx.currentTime) next = ctx.currentTime + 0.02;
         while (next < ctx.currentTime + LOOKAHEAD) {
-          playStep(out, step, next);
-          step = (step + 1) % lead.length;
-          next += STEP_SECONDS;
+          if (lounge) {
+            // Se acerca al pulso nuevo poco a poco, sin saltos.
+            current += (tempo - current) * 0.12;
+            lounge.play(step, next, current);
+            next += swingSeconds(step, current);
+            step = (step + 1) % LOUNGE_STEPS;
+          } else {
+            playStep(out, step, next);
+            step = (step + 1) % lead.length;
+            next += STEP_SECONDS;
+          }
         }
       };
       schedule();
       timer = setInterval(schedule, 40);
+    },
+    setTempo(bpm: number) {
+      tempo = bpm;
     },
     stopMusic,
     /** Volumen de la fritura, de 0 a 1. */
@@ -182,16 +194,30 @@ export function createSound() {
     perfect() {
       melody(["E5", "G5", "C6"], 0.06, 0.14);
     },
-    fail() {
+    fail(endless: boolean) {
       tone(master, "square", 220, 60, ctx.currentTime, 0.35, 0.18);
       noise(master, ctx.currentTime, 0.3, 0.2);
+      if (endless) {
+        // El chef golpea el timbre de servicio.
+        for (const delay of [0.28, 0.42]) {
+          tone(master, "sine", 2093, 2093, ctx.currentTime + delay, 0.35, 0.12);
+          tone(master, "sine", 5588, 5588, ctx.currentTime + delay, 0.12, 0.04);
+        }
+        return;
+      }
       // Doña Clueca protesta: co, co, cooo.
       [[620, 420, 0.07], [620, 420, 0.07], [560, 900, 0.2]].forEach(([from, to, length], i) => {
         tone(master, "square", from, to, ctx.currentTime + 0.3 + i * 0.12, length, 0.1);
       });
     },
-    over() {
+    over(endless: boolean) {
       stopMusic();
+      if (endless) {
+        const { piano } = createLounge(ctx, master);
+        ["C5", "A4", "F4", "D4"].forEach((note, i) => piano(frequency(note), ctx.currentTime + i * 0.2, 0.9, 0.2));
+        for (const note of ["Bb2", "Db3", "F3", "G3"]) piano(frequency(note), ctx.currentTime + 0.8, 2, 0.12);
+        return;
+      }
       melody(["G4", "E4", "D4", "C4"], 0.17, 0.25);
     },
     pause() {

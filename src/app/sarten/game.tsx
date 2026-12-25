@@ -14,7 +14,7 @@ import { drawCoinGain, diner, drawGame, drawSprinkle, layoutFor, type Margin, pa
 import { type Recipe, recipes } from "./eggs";
 import { act, canRevive, createEndlessWorld, createWorld, LEAVE_SECONDS, mostCooked, revive, STEP, step, type Verdict, type World } from "./engine";
 import { type InstallPrompt, isInstalled, type Platform, platformOf } from "./install";
-import { LAST_LEVEL, levelConfig, newsFor, readUnlocked, unlockAfter } from "./levels";
+import { endlessTempo, LAST_LEVEL, levelConfig, newsFor, readUnlocked, unlockAfter } from "./levels";
 import { drawLoft, loft, prepareLoft } from "./loft";
 import { buyPower, EMPTY_STOCK, type Power, readSeasoned, readStock, saveSeasoned, SEASONED_EGGS, spendPower } from "./powers";
 import { PowerIcon, Shop } from "./shop";
@@ -332,7 +332,8 @@ export function Game() {
     }
     setWantsAuto(false);
     goTo("playing");
-    wakeSound().startMusic();
+    const { endless, served } = worldRef.current;
+    wakeSound().startMusic(endless ? endlessTempo(served) : undefined);
   }
 
   /** Guarda las monedas de un huevo recién servido y prepara su "+1" o "+2". */
@@ -356,7 +357,7 @@ export function Game() {
     collect(world.coins - coinsBefore);
     if (verdict === "perfect") sound.perfect();
     else if (verdict === "good") sound.good();
-    else sound.fail();
+    else sound.fail(world.endless);
     if (pan.phase === "acting" && pan.recipe.id !== "frito") sound.stir();
   }, [wakeSound, collect]);
 
@@ -443,7 +444,7 @@ export function Game() {
         setUnlocked(unlockAfter(localStorage, world.level));
         goTo("won");
       } else {
-        sound?.over();
+        sound?.over(world.endless);
         goTo("over");
       }
     }
@@ -462,7 +463,7 @@ export function Game() {
         const recipe = landing?.recipe ?? null;
         const coinsBefore = world.coins;
         for (const event of step(world)) {
-          if (event === "burnt") soundRef.current?.fail();
+          if (event === "burnt") soundRef.current?.fail(world.endless);
           else if (event === "served") soundRef.current?.perfect();
           else soundRef.current?.crack();
         }
@@ -471,6 +472,7 @@ export function Game() {
       }
       if (playing) {
         soundRef.current?.sizzle(fryingLevel(world));
+        if (world.endless) soundRef.current?.setTempo(endlessTempo(world.served));
         const next = readHud(world);
         const key = JSON.stringify(next);
         if (key !== shown) {

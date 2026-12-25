@@ -4,7 +4,8 @@ import { panAt } from "./draw";
 import { recipes, toneOf } from "./eggs";
 import { act, createWorld, judge, LIVES, mostCooked, pointsFor, STEP, step, type World } from "./engine";
 import { LAST_LEVEL, levelConfig, readUnlocked, unlockAfter } from "./levels";
-import { bass, frequency, lead } from "./sound";
+import { frequency } from "./notes";
+import { bass, lead } from "./sound";
 
 const half = () => 0.5;
 const levels = Array.from({ length: LAST_LEVEL }, (_, i) => i + 1);

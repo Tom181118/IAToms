@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import { cookwares } from "./cookware";
 import { act, canRevive, createEndlessWorld, createWorld, LIVES, revive, STEP, step, type World } from "./engine";
-import { endlessConfig, endlessNews } from "./levels";
+import { endlessConfig, endlessNews, endlessTempo } from "./levels";
+import { bars, swingSeconds } from "./lounge";
 
 const half = () => 0.5;
 const upTo = (count: number) => Array.from({ length: count }, (_, i) => i);
@@ -64,4 +65,21 @@ test("acaba sin plumas y solo deja usar una pluma extra", () => {
   revive(level, half);
   lose(level);
   expect(canRevive(level)).toBe(true);
+});
+
+test("la música acelera con cada huevo servido, a la par que la cocción", () => {
+  for (const served of upTo(400).slice(1)) expect(endlessTempo(served)).toBeGreaterThan(endlessTempo(served - 1));
+  expect(endlessTempo(0)).toBe(88);
+  expect(endlessTempo(400)).toBeLessThan(198);
+});
+
+test("cada compás del jazz está completo y el swing no altera el pulso", () => {
+  for (const bar of bars) {
+    expect([bar.chord.length, bar.bass.length, bar.melody.length]).toEqual([4, 4, 8]);
+    expect([...bar.chord, ...bar.bass]).not.toContain(null);
+  }
+  for (const bpm of [88, 140, 198]) {
+    expect(swingSeconds(0, bpm) + swingSeconds(1, bpm)).toBeCloseTo(60 / bpm);
+    expect(swingSeconds(0, bpm)).toBeGreaterThan(swingSeconds(1, bpm));
+  }
 });

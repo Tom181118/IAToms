@@ -38,6 +38,12 @@ export function levelConfig(level: number): Level {
 const ENDLESS_PANS = [5, 15, 30];
 const ENDLESS_RECIPES: Record<Recipe["id"], number> = { frito: 0, revuelto: 3, tortilla: 10 };
 
+/** Lo que ha acelerado el modo infinito: de 0 al empezar hacia 1, sin llegar nunca. */
+const endlessPace = (served: number) => 1 - 0.5 ** (served / 45);
+
+/** Pulso de la música del modo infinito: acelera a la par que la cocción. */
+export const endlessTempo = (served: number) => 88 + 110 * endlessPace(served);
+
 /** Modo infinito: no hay meta y la dificultad sube con cada huevo servido, sin dejar de acelerar. */
 export function endlessConfig(served: number): Level {
   const progress = Math.min(1, served / 60);
@@ -45,7 +51,7 @@ export function endlessConfig(served: number): Level {
   return {
     pans: 1 + ENDLESS_PANS.filter((eggs) => served >= eggs).length,
     goal: Number.POSITIVE_INFINITY,
-    seconds: 1.6 + 5.9 * 0.5 ** (served / 45),
+    seconds: 7.5 - 5.9 * endlessPace(served),
     recipes: recipes.filter((recipe) => served >= ENDLESS_RECIPES[recipe.id]),
     flamesChange: served >= 20,
     good: hardest.good,
