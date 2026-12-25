@@ -20,6 +20,8 @@ import { refundCookware } from "./refund";
 import { powers, buyPower, EMPTY_STOCK, type Power, readSeasoned, readStock, saveSeasoned, SEASONED_EGGS, spendPower } from "./powers";
 import { NAME_LENGTH, nameAsked, readName, saveName, sendRecord, shouldAskName } from "./player";
 import { PowerIcon, Shop } from "./shop";
+import { isAdminName, reportVisit } from "./stats";
+import { StatsScreen } from "./stats-screen";
 import { Splash } from "./splash";
 import { createSound, type Sound } from "./sound";
 import { type Lang, newsText, readLang, saveLang, texts } from "./texts";
@@ -33,7 +35,7 @@ type Mode = keyof typeof BEST_KEYS;
 /** Cada modo tiene su ranking. */
 const RANKINGS = { levels: "sarten", endless: "sarten-infinito" } as const;
 
-type Phase = "menu" | "refund" | "name" | "install" | "ranking" | "shop" | "levels" | "help" | "guide" | "intro" | "playing" | "won" | "over";
+type Phase = "menu" | "stats" | "refund" | "name" | "install" | "ranking" | "shop" | "levels" | "help" | "guide" | "intro" | "playing" | "won" | "over";
 
 const VERDICT_COLORS: Record<Verdict, string> = {
   raw: "text-[#b4e4f8]",
@@ -198,6 +200,7 @@ export function Game() {
       goTo("refund");
     } else if (phaseRef.current !== "refund") welcome();
     setName(readName(localStorage));
+    void reportVisit(localStorage, platformOf(navigator));
     // Récords de antes de tener nombre, o que no pudieron enviarse.
     void sendBest("levels");
     void sendBest("endless");
@@ -710,7 +713,17 @@ export function Game() {
               {name && <p className="min-w-0 [overflow-wrap:anywhere]">{t.playingAs} <span className="text-(color:--accent)">{name}</span></p>}
               <GameButton className={cn("text-xl", !name && "w-full")} onClick={() => askName("ranking")}>{name ? t.changeName : t.addName}</GameButton>
             </div>
+            {isAdminName(name) && <GameButton className="bg-(color:--gold) hover:bg-(color:--gold-soft)" onClick={() => goTo("stats")}>{t.stats}</GameButton>}
             <GameButton onClick={() => goTo(rankingFrom)}>{t.back}</GameButton>
+          </div>
+        )}
+        {phase === "stats" && (
+          <div className={NOTEBOOK}>
+            <h2 className="pr-12 text-left text-4xl leading-8 text-(color:--accent)">{t.stats}</h2>
+            <div onPointerDown={(event) => event.stopPropagation()} className="min-h-0 flex-1 touch-pan-y overflow-y-auto text-left text-xl">
+              <StatsScreen t={t} lang={lang} submit={<GameButton main type="submit">{t.statsEnter}</GameButton>} />
+            </div>
+            <GameButton onClick={() => goTo("ranking")}>{t.back}</GameButton>
           </div>
         )}
         {phase === "shop" && (
