@@ -1,12 +1,15 @@
 "use client";
 
 import { Volume2, VolumeX } from "lucide-react";
+import { Press_Start_2P } from "next/font/google";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Leaderboard } from "@/shared/games/leaderboard";
-import { draw } from "./draw";
-import { createWorld, HEIGHT, lift, STEP, step, WIDTH } from "./engine";
+import { draw, SCREEN_HEIGHT, SCREEN_WIDTH } from "./draw";
+import { createWorld, lift, STEP, step } from "./engine";
 import { EXPLOSION_SECONDS } from "./explosion";
 import { createSound, type Sound } from "./sound";
+
+const pixelFont = Press_Start_2P({ weight: "400", subsets: ["latin"] });
 
 const MUTED_KEY = "helicoptero:muted";
 
@@ -105,14 +108,6 @@ export function Game() {
         setPhase("over");
       }
 
-      const scale = canvas!.clientWidth * window.devicePixelRatio;
-      const width = Math.round(scale);
-      const height = Math.round((scale * HEIGHT) / WIDTH);
-      if (canvas!.width !== width || canvas!.height !== height) {
-        canvas!.width = width;
-        canvas!.height = height;
-      }
-      ctx!.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0);
       draw(ctx!, world, now / 1000, crashAge, calm);
       frame = requestAnimationFrame(loop);
     }
@@ -126,17 +121,26 @@ export function Game() {
         onPointerDown={press}
         // En móvil el audio solo se desbloquea al levantar el dedo.
         onPointerUp={() => soundRef.current?.unlock()}
-        className="relative mx-auto w-[min(100%,46dvh)] min-w-60 cursor-pointer touch-none overflow-hidden rounded-2xl border border-line text-center text-white select-none [text-shadow:0_2px_4px_#000]"
+        className={`${pixelFont.className} relative mx-auto w-[min(100%,46dvh)] min-w-60 cursor-pointer touch-none overflow-hidden border-4 border-white text-center text-white select-none [text-shadow:2px_2px_0_#000]`}
       >
-        <canvas ref={canvasRef} className="block aspect-[9/14] w-full" role="img" aria-label="Helicóptero volando entre edificios" />
-        <p className="absolute inset-x-0 top-4 text-5xl font-bold tabular-nums">{score}</p>
+        <canvas
+          ref={canvasRef}
+          width={SCREEN_WIDTH}
+          height={SCREEN_HEIGHT}
+          className="block aspect-[9/14] w-full [image-rendering:pixelated]"
+          role="img"
+          aria-label="Helicóptero volando entre edificios"
+        />
+        <p className="absolute inset-x-0 top-4 text-3xl">{score}</p>
         {phase === "ready" && (
-          <p className="absolute inset-x-4 bottom-1/4 text-lg font-medium">Toca la pantalla o pulsa espacio para volar</p>
+          <p className="absolute inset-x-4 bottom-1/4 text-xs leading-6">Toca la pantalla o pulsa espacio para volar</p>
         )}
         {phase === "over" && (
-          <div className="absolute inset-0 grid place-content-center gap-2 bg-black/50">
-            <p className="text-3xl font-bold">¡Chocaste!</p>
-            <p className="text-lg">Toca para volver a jugar</p>
+          <div className="absolute inset-0 grid place-content-center">
+            <div className="grid gap-4 border-4 border-white bg-black px-4 py-5">
+              <p>¡Chocaste!</p>
+              <p className="text-[10px] leading-5">Toca para volver a jugar</p>
+            </div>
           </div>
         )}
         <button
@@ -148,7 +152,7 @@ export function Game() {
             // Con ratón o dedo, suelta el foco para que espacio siga volando.
             if (e.detail > 0) e.currentTarget.blur();
           }}
-          className="absolute top-2 right-2 grid size-11 place-items-center rounded-xl bg-black/40"
+          className="absolute top-2 right-2 grid size-11 place-items-center border-2 border-white bg-black"
         >
           {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
         </button>

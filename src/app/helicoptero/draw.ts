@@ -1,112 +1,133 @@
 import { GROUND, HEIGHT, HELI_X, TOWER_WIDTH, WIDTH, type World } from "./engine";
-import { drawExplosion, shake } from "./explosion";
+import { drawExplosion, shakeY } from "./explosion";
+import { COLORS, drawHelicopter } from "./sprites";
 
-const SKYLINE = [90, 140, 70, 170, 110, 150, 80, 125];
-const SKYLINE_WIDTH = 60;
+/** Cada píxel de la pantalla de 8 bits equivale a 2 unidades del motor. */
+const PIXEL_SCALE = 2;
+export const SCREEN_WIDTH = WIDTH / PIXEL_SCALE;
+export const SCREEN_HEIGHT = HEIGHT / PIXEL_SCALE;
 
-function drawBuilding(ctx: CanvasRenderingContext2D, x: number, y: number, height: number, roofAtTop: boolean) {
-  ctx.fillStyle = "#3b4763";
-  ctx.fillRect(x, y, TOWER_WIDTH, height);
-  ctx.fillStyle = "#fcd34d";
-  const rows = Math.floor((height - 24) / 24);
-  for (let row = 0; row < rows; row++) {
-    for (let col = 0; col < 3; col++) {
-      if ((row * 5 + col * 3) % 4 === 0) continue;
-      const wy = roofAtTop ? y + 22 + row * 24 : y + height - 32 - row * 24;
-      ctx.fillRect(x + 9 + col * 15, wy, 8, 10);
+const GROUND_Y = GROUND / PIXEL_SCALE;
+/** Se dibuja de más arriba y abajo para que la sacudida no enseñe los bordes. */
+const BLEED = 8;
+
+const toScreen = (value: number) => Math.round(value / PIXEL_SCALE);
+
+const SKY = [
+  { y: -BLEED, color: COLORS.night },
+  { y: 95, color: COLORS.indigo },
+  { y: 165, color: COLORS.purple },
+  { y: 220, color: COLORS.orange },
+];
+const STARS = Array.from({ length: 22 }, (_, i) => ({ x: (i * 67 + 11) % SCREEN_WIDTH, y: (i * 37 + 9) % 85 }));
+const SKYLINE = [45, 70, 35, 85, 55, 75, 40, 62];
+const SKYLINE_WIDTH = 30;
+
+function drawSky(ctx: CanvasRenderingContext2D, frame: number) {
+  SKY.forEach(({ y, color }, i) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(0, y, SCREEN_WIDTH, SCREEN_HEIGHT + BLEED - y);
+    if (i === 0) return;
+    // Tramado: mezcla dos colores alternando píxeles, cada vez más separados.
+    for (let row = 1; row <= 3; row++) {
+      for (let x = row % 2; x < SCREEN_WIDTH; x += 2 ** row) ctx.fillRect(x, y - row * 2, 1, 1);
     }
+  });
+
+  STARS.forEach((star, i) => {
+    ctx.fillStyle = (Math.floor(frame / 8) + i) % 7 === 0 ? COLORS.steel : COLORS.white;
+    ctx.fillRect(star.x, star.y, 1, 1);
+  });
+
+  ctx.fillStyle = COLORS.yellow;
+  for (let row = -10; row <= 10; row++) {
+    const half = Math.round(Math.sqrt(10.5 ** 2 - row ** 2));
+    ctx.fillRect(38 - half, 48 + row, half * 2, 1);
   }
-  ctx.fillStyle = "#64748b";
-  ctx.fillRect(x - 3, roofAtTop ? y : y + height - 10, TOWER_WIDTH + 6, 10);
+  ctx.fillStyle = COLORS.orange;
+  ctx.fillRect(33, 43, 4, 3);
+  ctx.fillRect(41, 50, 3, 3);
+  ctx.fillRect(35, 53, 2, 2);
 }
 
-function drawHelicopter(ctx: CanvasRenderingContext2D, world: World, time: number) {
-  ctx.save();
-  ctx.translate(HELI_X, world.y);
-  ctx.rotate(Math.max(-0.3, Math.min(0.4, world.velocity / 1200)));
+function drawSkyline(ctx: CanvasRenderingContext2D, distance: number) {
+  const scroll = Math.floor((distance * 0.25) / PIXEL_SCALE);
+  const first = Math.floor(scroll / SKYLINE_WIDTH);
+  for (let i = first; i <= first + SCREEN_WIDTH / SKYLINE_WIDTH + 1; i++) {
+    const height = SKYLINE[i % SKYLINE.length];
+    const x = i * SKYLINE_WIDTH - scroll;
+    ctx.fillStyle = COLORS.night;
+    ctx.fillRect(x, GROUND_Y - height, SKYLINE_WIDTH - 3, height);
+    ctx.fillStyle = COLORS.indigo;
+    for (let n = 0; n < 6; n++) ctx.fillRect(x + 4 + ((n * 11 + i * 5) % 20), GROUND_Y - height + 6 + n * 5, 2, 2);
+  }
+}
 
-  ctx.fillStyle = "#14b8a6";
-  ctx.fillRect(-34, -4, 24, 5);
-  ctx.fillRect(-36, -11, 5, 12);
-  ctx.fillStyle = "#5eead4";
-  ctx.beginPath();
-  ctx.ellipse(2, 0, 19, 11, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#0f2f3a";
-  ctx.beginPath();
-  ctx.ellipse(10, -2, 9, 6, 0, 0, Math.PI * 2);
-  ctx.fill();
+function drawBuilding(ctx: CanvasRenderingContext2D, x: number, top: number, bottom: number, roofAtTop: boolean) {
+  const width = TOWER_WIDTH / PIXEL_SCALE;
+  const height = bottom - top;
+  ctx.fillStyle = COLORS.black;
+  ctx.fillRect(x, top, width, height);
+  ctx.fillStyle = COLORS.brick;
+  ctx.fillRect(x + 1, top, width - 2, height);
+  ctx.fillStyle = COLORS.brickLight;
+  ctx.fillRect(x + 1, top, 2, height);
+  ctx.fillStyle = COLORS.brickDark;
+  ctx.fillRect(x + width - 4, top, 3, height);
 
-  ctx.strokeStyle = "#cbd5e1";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(-12, 15);
-  ctx.lineTo(16, 15);
-  ctx.moveTo(-6, 9);
-  ctx.lineTo(-6, 15);
-  ctx.moveTo(9, 9);
-  ctx.lineTo(9, 15);
-  ctx.moveTo(1, -10);
-  ctx.lineTo(1, -16);
-  ctx.stroke();
+  const rows = Math.floor((height - 14) / 12);
+  for (let row = 0; row < rows; row++) {
+    const y = roofAtTop ? top + 12 + row * 12 : bottom - 18 - row * 12;
+    for (let col = 0; col < 3; col++) {
+      ctx.fillStyle = COLORS.black;
+      ctx.fillRect(x + 4 + col * 7, y, 5, 7);
+      ctx.fillStyle = (row * 5 + col * 3) % 4 === 0 ? COLORS.brickDark : COLORS.yellow;
+      ctx.fillRect(x + 5 + col * 7, y + 1, 3, 5);
+    }
+  }
 
-  const main = Math.cos(time * 45);
-  const tail = time * 40;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(1 - 28 * main, -16);
-  ctx.lineTo(1 + 28 * main, -16);
-  ctx.moveTo(-34 - 7 * Math.cos(tail), -10 - 7 * Math.sin(tail));
-  ctx.lineTo(-34 + 7 * Math.cos(tail), -10 + 7 * Math.sin(tail));
-  ctx.stroke();
-  ctx.restore();
+  const roof = roofAtTop ? top : bottom - 7;
+  ctx.fillStyle = COLORS.black;
+  ctx.fillRect(x - 2, roof, width + 4, 7);
+  ctx.fillStyle = COLORS.gray;
+  ctx.fillRect(x - 1, roof + 1, width + 2, 5);
+  ctx.fillStyle = COLORS.white;
+  ctx.fillRect(x - 1, roof + 1, width + 2, 1);
+  ctx.fillStyle = COLORS.steel;
+  ctx.fillRect(x - 1, roof + 4, width + 2, 2);
+}
+
+function drawGround(ctx: CanvasRenderingContext2D, distance: number) {
+  ctx.fillStyle = COLORS.black;
+  ctx.fillRect(0, GROUND_Y, SCREEN_WIDTH, SCREEN_HEIGHT - GROUND_Y + BLEED);
+  ctx.fillStyle = COLORS.steel;
+  ctx.fillRect(0, GROUND_Y + 1, SCREEN_WIDTH, 2);
+  ctx.fillStyle = COLORS.yellow;
+  for (let x = -(toScreen(distance) % 20); x < SCREEN_WIDTH; x += 20) ctx.fillRect(x, GROUND_Y + 8, 10, 2);
 }
 
 /** `crashAge`: segundos desde el choque. `calm`: sin sacudida ni destello, para quien pide menos movimiento. */
 export function draw(ctx: CanvasRenderingContext2D, world: World, time: number, crashAge: number, calm: boolean) {
-  ctx.save();
-  if (world.crashed && !calm && crashAge < 0.5) {
-    // Un poco de zoom para que la sacudida no enseñe los bordes.
-    const { x, y } = shake(crashAge);
-    ctx.translate(WIDTH / 2 + x, HEIGHT / 2 + y);
-    ctx.scale(1.05, 1.05);
-    ctx.translate(-WIDTH / 2, -HEIGHT / 2);
-  }
+  const frame = Math.floor(time * 20);
+  ctx.setTransform(1, 0, 0, 1, 0, world.crashed && !calm ? shakeY(crashAge) : 0);
 
-  const sky = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-  sky.addColorStop(0, "#111a3a");
-  sky.addColorStop(0.65, "#5b3a6e");
-  sky.addColorStop(1, "#e2795b");
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-  // Fondo lejano, más lento que los edificios.
-  ctx.fillStyle = "rgba(20, 20, 50, 0.45)";
-  const scroll = world.distance * 0.25;
-  const first = Math.floor(scroll / SKYLINE_WIDTH);
-  for (let i = first; i <= first + WIDTH / SKYLINE_WIDTH + 1; i++) {
-    const height = SKYLINE[i % SKYLINE.length];
-    ctx.fillRect(i * SKYLINE_WIDTH - scroll, GROUND - height, SKYLINE_WIDTH - 6, height);
-  }
-
+  drawSky(ctx, frame);
+  drawSkyline(ctx, world.distance);
   for (const { x, center, gap } of world.towers) {
-    const top = center - gap / 2;
-    const bottom = center + gap / 2;
-    drawBuilding(ctx, x, 0, top, false);
-    drawBuilding(ctx, x, bottom, GROUND - bottom, true);
+    drawBuilding(ctx, toScreen(x), -BLEED, toScreen(center - gap / 2), false);
+    drawBuilding(ctx, toScreen(x), toScreen(center + gap / 2), GROUND_Y, true);
   }
+  drawGround(ctx, world.distance);
 
-  ctx.fillStyle = "#1b2233";
-  ctx.fillRect(0, GROUND, WIDTH, HEIGHT - GROUND);
-  ctx.fillStyle = "#fcd34d";
-  for (let x = -(world.distance % 40); x < WIDTH; x += 40) ctx.fillRect(x, GROUND + 14, 20, 3);
-
-  if (world.crashed) drawExplosion(ctx, HELI_X, world.y, crashAge);
-  else drawHelicopter(ctx, world, time);
-  ctx.restore();
-
-  if (world.crashed && !calm && crashAge < 0.07) {
-    ctx.fillStyle = "rgba(255, 255, 255, 0.75)";
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  const x = toScreen(HELI_X);
+  const y = toScreen(world.y);
+  if (world.crashed) {
+    drawExplosion(ctx, x, y, crashAge);
+    if (!calm && crashAge < 0.07) {
+      ctx.fillStyle = COLORS.white;
+      ctx.fillRect(0, -BLEED, SCREEN_WIDTH, SCREEN_HEIGHT + BLEED * 2);
+    }
+  } else {
+    drawHelicopter(ctx, x, y, world.velocity < -120 ? -1 : world.velocity > 220 ? 1 : 0, frame);
   }
 }
