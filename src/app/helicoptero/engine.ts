@@ -13,7 +13,7 @@ const GRAVITY = 1300;
 const LIFT = -380;
 const MARGIN = 60;
 
-export type Tower = { kind: Kind; x: number; center: number; gap: number; passed: boolean };
+export type Tower = { kind: Kind; x: number; center: number; gap: number; passed: boolean; removed: boolean };
 export type World = {
   y: number;
   velocity: number;
@@ -22,6 +22,8 @@ export type World = {
   crashed: boolean;
   /** Segundos desde el último punto. */
   sinceScore: number;
+  /** Segundos que quedan sin obstáculos. */
+  clearFor: number;
   towers: Tower[];
 };
 
@@ -32,6 +34,7 @@ export const createWorld = (): World => ({
   score: 0,
   crashed: false,
   sinceScore: 0,
+  clearFor: 0,
   towers: [],
 });
 
@@ -63,6 +66,23 @@ export function difficulty(score: number) {
   };
 }
 
+/** Quita los obstáculos durante un tiempo. Al pasar por donde estaban se sigue puntuando. */
+export function clearTowers(world: World, seconds: number) {
+  world.clearFor = seconds;
+  for (const tower of world.towers) tower.removed = true;
+}
+
+/** Continúa tras un choque, con los puntos que había y sin lo que quedaba en pantalla. */
+export function revive(world: World) {
+  world.crashed = false;
+  world.y = HEIGHT * 0.42;
+  world.velocity = 0;
+  for (const tower of world.towers) {
+    tower.removed = true;
+    tower.passed = true;
+  }
+}
+
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 function nextTower(world: World, random: () => number): Tower {
@@ -81,6 +101,7 @@ function nextTower(world: World, random: () => number): Tower {
     center: clamp(center, min, max),
     gap,
     passed: false,
+    removed: world.clearFor > 0,
   };
 }
 
@@ -91,6 +112,7 @@ export function step(world: World, random: () => number = Math.random) {
   const dx = difficulty(world.score).speed * STEP;
   world.distance += dx;
   world.sinceScore += STEP;
+  world.clearFor = Math.max(0, world.clearFor - STEP);
   world.velocity += GRAVITY * STEP;
   world.y += world.velocity * STEP;
   if (world.y < HALF_H) {
@@ -104,7 +126,7 @@ export function step(world: World, random: () => number = Math.random) {
 
   for (const tower of world.towers) {
     // Arriba y abajo son simétricos: basta con mirar cuánto se sale del hueco.
-    if (hits(tower, Math.abs(world.y - tower.center) + HALF_H - tower.gap / 2)) world.crashed = true;
+    if (!tower.removed && hits(tower, Math.abs(world.y - tower.center) + HALF_H - tower.gap / 2)) world.crashed = true;
     if (!tower.passed && tower.x + TOWER_WIDTH < HELI_X - HALF_W) {
       tower.passed = true;
       world.score += 1;

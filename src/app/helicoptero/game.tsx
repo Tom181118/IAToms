@@ -7,9 +7,11 @@ import { Leaderboard } from "@/shared/games/leaderboard";
 import { CoinIcon } from "./coin-icon";
 import { addCoins, coinsFor } from "./coins";
 import { draw, SCREEN_HEIGHT, SCREEN_WIDTH } from "./draw";
-import { createWorld, lift, STEP, step } from "./engine";
+import { clearTowers, createWorld, lift, revive, STEP, step } from "./engine";
 import { EXPLOSION_SECONDS } from "./explosion";
 import { LevelsScreen, MenuScreen, PixelButton, ShopScreen } from "./menu";
+import { PowerIcon } from "./power-icon";
+import { buyPowerUp, CLEAR_SECONDS, EMPTY_STOCK, type PowerUp, spendPowerUp } from "./powerups";
 import { type Garage, readGarage, takeShip } from "./shop";
 import { createSound, type Sound } from "./sound";
 import { shipFor, type Vehicle, vehicles } from "./vehicles";
@@ -30,7 +32,16 @@ export function Game() {
   const [score, setScore] = useState(0);
   const soundRef = useRef<Sound | null>(null);
   const [muted, setMuted] = useState(false);
-  const [garage, setGarage] = useState<Garage>({ coins: 0, owned: [vehicles[0]], selected: vehicles[0] });
+  const [garage, setGarage] = useState<Garage>({
+    coins: 0,
+    owned: [vehicles[0]],
+    selected: vehicles[0],
+    stock: EMPTY_STOCK,
+  });
+  const [gameCoins, setGameCoins] = useState(0);
+  const [clearLeft, setClearLeft] = useState(0);
+  const doubleRef = useRef(false);
+  const [double, setDouble] = useState(false);
   const shipRef = useRef(vehicles[0]);
 
   const refreshGarage = useCallback(() => {
@@ -67,10 +78,18 @@ export function Game() {
     return soundRef.current;
   }, [muted]);
 
+  const resetGame = useCallback(() => {
+    worldRef.current = createWorld();
+    doubleRef.current = false;
+    setDouble(false);
+    setScore(0);
+    setGameCoins(0);
+    setClearLeft(0);
+  }, []);
+
   /** Va a una pantalla del menú, o a "ready" para esperar el primer toque. */
   function goTo(next: Screen | "ready") {
-    worldRef.current = createWorld();
-    setScore(0);
+    resetGame();
     phaseRef.current = next;
     setPhase(next);
   }
@@ -81,6 +100,29 @@ export function Game() {
     refreshGarage();
   }
 
+  function buy(powerUp: PowerUp) {
+    if (buyPowerUp(localStorage, powerUp)) wakeSound().upgrade();
+    refreshGarage();
+  }
+
+  function removeTowers() {
+    if (worldRef.current.crashed || worldRef.current.clearFor > 0) return;
+    if (!spendPowerUp(localStorage, "clear")) return;
+    clearTowers(worldRef.current, CLEAR_SECONDS);
+    setClearLeft(CLEAR_SECONDS);
+    wakeSound().upgrade();
+    refreshGarage();
+  }
+
+  function continueWithLife() {
+    if (phaseRef.current !== "over" || !spendPowerUp(localStorage, "life")) return;
+    revive(worldRef.current);
+    phaseRef.current = "ready";
+    setPhase("ready");
+    wakeSound().upgrade();
+    refreshGarage();
+  }
+
   const press = useCallback(() => {
     const inMenu = phaseRef.current === "menu" || phaseRef.current === "shop" || phaseRef.current === "levels";
     if (inMenu) return;
@@ -88,16 +130,21 @@ export function Game() {
     // Los toques durante la explosión se ignoran para no reiniciar sin querer.
     if (phaseRef.current === "exploding") return;
     if (phaseRef.current === "over") {
-      worldRef.current = createWorld();
-      setScore(0);
+      resetGame();
     }
     if (phaseRef.current !== "playing") {
       phaseRef.current = "playing";
       setPhase("playing");
       sound.startMusic();
+      // Solo al empezar: seguir con una vida extra es la misma partida.
+      if (worldRef.current.distance === 0) {
+        doubleRef.current = spendPowerUp(localStorage, "double");
+        setDouble(doubleRef.current);
+        refreshGarage();
+      }
     }
     lift(worldRef.current);
-  }, [wakeSound]);
+  }, [wakeSound, resetGame, refreshGarage]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -130,9 +177,10 @@ export function Game() {
         if (phaseRef.current !== "playing") continue;
         const before = world.score;
         step(world);
-        const earned = coinsFor(world.score) - coinsFor(before);
+        const earned = (coinsFor(world.score) - coinsFor(before)) * (doubleRef.current ? 2 : 1);
         if (earned > 0) {
           const coins = addCoins(localStorage, earned);
+          setGameCoins((total) => total + earned);
           setGarage((garage) => ({ ...garage, coins }));
         }
         if (shipFor(world.score, shipRef.current) !== shipFor(before, shipRef.current)) soundRef.current?.upgrade();
@@ -140,6 +188,7 @@ export function Game() {
       }
       if (phaseRef.current === "playing") {
         setScore(world.score);
+        setClearLeft(Math.ceil(world.clearFor));
         if (world.crashed) {
           crashedAt.current = now;
           phaseRef.current = "exploding";
@@ -189,12 +238,29 @@ export function Game() {
         {phase === "menu" && (
           <MenuScreen onPlay={() => goTo("ready")} onShop={() => goTo("shop")} onLevels={() => goTo("levels")} />
         )}
-        {phase === "shop" && <ShopScreen garage={garage} onChoose={chooseShip} onBack={() => goTo("menu")} />}
+        {phase === "shop" && <ShopScreen garage={garage} onChooseShip={chooseShip} onBuyPowerUp={buy} onBack={() => goTo("menu")} />}
         {phase === "levels" && <LevelsScreen onPlay={() => goTo("ready")} onBack={() => goTo("menu")} />}
         <p className="absolute top-5 left-2 flex items-center gap-1 text-xs" aria-label={`${garage.coins} monedas`}>
           <CoinIcon />
           {garage.coins}
+          {double && <span className="text-[#f8b800]">x2</span>}
         </p>
+        {!inMenu && clearLeft > 0 && (
+          <p className="absolute inset-x-0 top-20 text-[10px] text-[#58f8d8]">Sin edificios {clearLeft}</p>
+        )}
+        {(phase === "ready" || phase === "playing") && clearLeft === 0 && garage.stock.clear > 0 && (
+          <PixelButton
+            aria-label={`Quitar edificios (tienes ${garage.stock.clear})`}
+            onClick={(event) => {
+              removeTowers();
+              if (event.detail > 0) event.currentTarget.blur();
+            }}
+            className="absolute bottom-2 left-2 flex min-h-12 items-center gap-1 border-2 px-2"
+          >
+            <PowerIcon id="clear" />
+            {garage.stock.clear}
+          </PixelButton>
+        )}
         {phase === "ready" && (
           <p className="absolute inset-x-4 bottom-1/4 text-xs leading-6">Toca la pantalla o pulsa espacio para volar</p>
         )}
@@ -203,9 +269,14 @@ export function Game() {
             <div className="grid gap-4 border-4 border-white bg-black px-4 py-5">
               <p>¡Chocaste!</p>
               <p className="flex items-center justify-center gap-2 text-xs text-[#f8b800]">
-                <CoinIcon />+{coinsFor(score)} {coinsFor(score) === 1 ? "moneda" : "monedas"}
+                <CoinIcon />+{gameCoins} {gameCoins === 1 ? "moneda" : "monedas"}
               </p>
               <p className="text-[10px] leading-5">Toca para volver a jugar</p>
+              {garage.stock.life > 0 && (
+                <PixelButton onClick={continueWithLife} className="flex items-center justify-center gap-2">
+                  <PowerIcon id="life" className="size-4" /> Usar vida ({garage.stock.life})
+                </PixelButton>
+              )}
               <PixelButton onClick={() => goTo("menu")}>Menú</PixelButton>
             </div>
           </div>

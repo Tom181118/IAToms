@@ -1,6 +1,8 @@
-import { type ComponentProps, useEffect, useRef } from "react";
+import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { cn } from "@/shared/lib/cn";
 import { CoinIcon } from "./coin-icon";
+import { PowerIcon } from "./power-icon";
+import { type PowerUp, powerUps } from "./powerups";
 import type { Garage } from "./shop";
 import { drawVehicle, type Vehicle, vehicles } from "./vehicles";
 
@@ -43,39 +45,93 @@ function ShipIcon({ ship }: { ship: Vehicle }) {
   return <canvas ref={ref} width={44} height={22} className="w-16 shrink-0 [image-rendering:pixelated]" aria-hidden="true" />;
 }
 
-export function ShopScreen({ garage, onChoose, onBack }: { garage: Garage; onChoose: (ship: Vehicle) => void; onBack: () => void }) {
+function Price({ coins }: { coins: number }) {
+  return (
+    <span className="flex items-center gap-1 text-[8px]">
+      <CoinIcon /> {coins}
+    </span>
+  );
+}
+
+const ROW = "flex w-full items-center gap-2 border-2 px-1 text-left";
+
+export function ShopScreen({
+  garage,
+  onChooseShip,
+  onBuyPowerUp,
+  onBack,
+}: {
+  garage: Garage;
+  onChooseShip: (ship: Vehicle) => void;
+  onBuyPowerUp: (powerUp: PowerUp) => void;
+  onBack: () => void;
+}) {
+  const [tab, setTab] = useState<"ships" | "powers">("ships");
   return (
     <div className="absolute inset-0 flex flex-col gap-2 bg-black/75 px-2 pt-16 pb-2">
-      <h2 className="text-sm">Tienda</h2>
+      <h2 className="sr-only">Tienda</h2>
+      <div className="grid shrink-0 grid-cols-2 gap-1.5">
+        {(["ships", "powers"] as const).map((id) => (
+          <PixelButton
+            key={id}
+            aria-pressed={tab === id}
+            onClick={() => setTab(id)}
+            className={cn("border-2 px-0 text-[10px]", tab === id && "border-[#f8b800] text-[#f8b800]")}
+          >
+            {id === "ships" ? "Naves" : "Power ups"}
+          </PixelButton>
+        ))}
+      </div>
       <ul className="grid min-h-0 flex-1 touch-pan-y content-start gap-1.5 overflow-y-auto">
-        {vehicles.map((ship) => {
-          const owned = garage.owned.includes(ship);
-          const selected = garage.selected === ship;
-          return (
-            <li key={ship.id}>
+        {tab === "ships" &&
+          vehicles.map((ship) => {
+            const owned = garage.owned.includes(ship);
+            const selected = garage.selected === ship;
+            return (
+              <li key={ship.id}>
+                <PixelButton
+                  aria-pressed={selected}
+                  disabled={!owned && garage.coins < ship.price}
+                  onClick={() => onChooseShip(ship)}
+                  className={cn(ROW, selected && "border-[#f8b800]")}
+                >
+                  <ShipIcon ship={ship} />
+                  <span className="grid gap-1.5 text-[10px]">
+                    <span>{ship.name}</span>
+                    {owned ? (
+                      <span className={cn("text-[8px]", selected && "text-[#f8b800]")}>{selected ? "En uso" : "Usar"}</span>
+                    ) : (
+                      <Price coins={ship.price} />
+                    )}
+                  </span>
+                </PixelButton>
+              </li>
+            );
+          })}
+        {tab === "powers" &&
+          powerUps.map((powerUp) => (
+            <li key={powerUp.id}>
               <PixelButton
-                aria-pressed={selected}
-                disabled={!owned && garage.coins < ship.price}
-                onClick={() => onChoose(ship)}
-                className={cn("flex w-full items-center gap-2 border-2 px-1 text-left", selected && "border-[#f8b800]")}
+                disabled={garage.coins < powerUp.price}
+                onClick={() => onBuyPowerUp(powerUp)}
+                className={cn(ROW, "py-2 pl-2")}
               >
-                <ShipIcon ship={ship} />
-                <span className="grid gap-1.5 text-[10px]">
-                  <span>{ship.name}</span>
-                  {owned ? (
-                    <span className={cn("text-[8px]", selected && "text-[#f8b800]")}>{selected ? "En uso" : "Usar"}</span>
-                  ) : (
-                    <span className="flex items-center gap-1 text-[8px]">
-                      <CoinIcon /> {ship.price}
-                    </span>
-                  )}
+                <PowerIcon id={powerUp.id} className="size-8 shrink-0" />
+                <span className="grid flex-1 gap-1.5 text-[10px]">
+                  <span>{powerUp.name}</span>
+                  <span className="text-[8px]">{powerUp.detail}</span>
+                  <span className="flex items-center justify-between">
+                    <Price coins={powerUp.price} />
+                    <span className="text-[8px] text-[#58f8d8]">Tienes {garage.stock[powerUp.id]}</span>
+                  </span>
                 </span>
               </PixelButton>
             </li>
-          );
-        })}
+          ))}
       </ul>
-      <PixelButton className="shrink-0" onClick={onBack}>Volver</PixelButton>
+      <PixelButton className="shrink-0" onClick={onBack}>
+        Volver
+      </PixelButton>
     </div>
   );
 }

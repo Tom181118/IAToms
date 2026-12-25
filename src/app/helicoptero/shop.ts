@@ -1,10 +1,11 @@
 import { addCoins, readCoins } from "./coins";
+import { readStock, type Stock } from "./powerups";
 import { type Vehicle, vehicles } from "./vehicles";
 
 const OWNED_KEY = "helicoptero:ships";
 const SELECTED_KEY = "helicoptero:ship";
 
-export type Garage = { coins: number; owned: Vehicle[]; selected: Vehicle };
+export type Garage = { coins: number; owned: Vehicle[]; selected: Vehicle; stock: Stock };
 
 /** Lo que el jugador tiene guardado en este navegador. Las naves gratis siempre están incluidas. */
 export function readGarage(storage: Storage): Garage {
@@ -15,6 +16,7 @@ export function readGarage(storage: Storage): Garage {
     coins: readCoins(storage),
     owned,
     selected: owned.find((ship) => ship.id === selectedId) ?? owned[0],
+    stock: readStock(storage),
   };
 }
 

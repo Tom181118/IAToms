@@ -83,7 +83,7 @@ test.each<[Kind, boolean]>([
   const depth = kind === "tree" ? 120 : 40;
   const world = createWorld();
   world.y = 300;
-  world.towers = [{ kind, x: HELI_X + 14, center: 300 - depth - 60, gap: 120, passed: false }];
+  world.towers = [{ kind, x: HELI_X + 14, center: 300 - depth - 60, gap: 120, passed: false, removed: false }];
   step(world);
   expect(world.crashed).toBe(crashed);
 });

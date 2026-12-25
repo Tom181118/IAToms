@@ -88,7 +88,8 @@ export function draw(
 
   drawSky(ctx, frame);
   drawSkyline(ctx, world.distance);
-  for (const { kind, x, center, gap } of world.towers) {
+  for (const { kind, x, center, gap, removed } of world.towers) {
+    if (removed) continue;
     const top = toScreen(center - gap / 2);
     const bottom = toScreen(center + gap / 2);
     drawObstacle(ctx, kind, toScreen(x), top, top + BLEED, -1, frame);

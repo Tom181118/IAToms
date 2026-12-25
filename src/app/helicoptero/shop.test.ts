@@ -13,7 +13,7 @@ function fakeStorage() {
 const [helicopter, autogyro, cessna, , f22] = vehicles;
 
 test("se empieza solo con el helicóptero", () => {
-  expect(readGarage(fakeStorage())).toEqual({ coins: 0, owned: [helicopter], selected: helicopter });
+  expect(readGarage(fakeStorage())).toMatchObject({ coins: 0, owned: [helicopter], selected: helicopter });
 });
 
 test("comprar descuenta una sola vez y deja la nave elegida", () => {
@@ -22,14 +22,14 @@ test("comprar descuenta una sola vez y deja la nave elegida", () => {
   expect(takeShip(storage, autogyro)).toBe("bought");
   expect(takeShip(storage, helicopter)).toBe("selected");
   expect(takeShip(storage, autogyro)).toBe("selected");
-  expect(readGarage(storage)).toEqual({ coins: 3, owned: [helicopter, autogyro], selected: autogyro });
+  expect(readGarage(storage)).toMatchObject({ coins: 3, owned: [helicopter, autogyro], selected: autogyro });
 });
 
 test("sin monedas suficientes no cambia nada", () => {
   const storage = fakeStorage();
   addCoins(storage, f22.price - 1);
   expect(takeShip(storage, f22)).toBe("too-expensive");
-  expect(readGarage(storage)).toEqual({ coins: f22.price - 1, owned: [helicopter], selected: helicopter });
+  expect(readGarage(storage)).toMatchObject({ coins: f22.price - 1, owned: [helicopter], selected: helicopter });
 });
 
 test("la nave elegida se mantiene hasta que toca una mejor", () => {
