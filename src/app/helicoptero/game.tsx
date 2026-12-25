@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Leaderboard } from "@/shared/games/leaderboard";
 import { CoinIcon } from "./coin-icon";
 import { addCoins, coinsFor } from "./coins";
-import { draw, SCREEN_HEIGHT, SCREEN_WIDTH } from "./draw";
+import { draw } from "./draw";
 import { clearTowers, createWorld, lift, revive, STEP, step } from "./engine";
 import { EXPLOSION_SECONDS } from "./explosion";
 import { LevelsScreen, MenuScreen, PixelButton, ShopScreen } from "./menu";
@@ -14,6 +14,7 @@ import { PowerIcon } from "./power-icon";
 import { buyPowerUp, CLEAR_SECONDS, EMPTY_STOCK, type PowerUp, spendPowerUp } from "./powerups";
 import { drawAirport, drawHangar } from "./scenes";
 import { type Garage, readGarage, takeShip } from "./shop";
+import { SCREEN_HEIGHT, SCREEN_WIDTH } from "./sky";
 import { createSound, type Sound } from "./sound";
 import { shipFor, type Vehicle, vehicles } from "./vehicles";
 
@@ -220,7 +221,7 @@ export function Game() {
         onPointerDown={press}
         // En móvil el audio solo se desbloquea al levantar el dedo.
         onPointerUp={() => soundRef.current?.unlock()}
-        className={`${pixelFont.className} relative mx-auto w-[min(100%,46dvh)] min-w-60 cursor-pointer touch-none overflow-hidden border-4 border-white text-center text-white select-none [text-shadow:2px_2px_0_#000]`}
+        className={`${pixelFont.className} relative mx-auto w-[min(100%,46dvh)] min-w-60 cursor-pointer touch-none overflow-hidden border-4 border-white text-center text-white select-none [text-shadow:1.5px_0_#000,-1.5px_0_#000,0_1.5px_#000,0_-1.5px_#000,1.5px_1.5px_#000,-1.5px_1.5px_#000,1.5px_-1.5px_#000,-1.5px_-1.5px_#000]`}
       >
         <canvas
           ref={canvasRef}
@@ -249,7 +250,7 @@ export function Game() {
           {double && <span className="text-[#f8b800]">x2</span>}
         </p>
         {!inMenu && clearLeft > 0 && (
-          <p className="absolute inset-x-0 top-20 text-[10px] text-[#58f8d8]">Sin edificios {clearLeft}</p>
+          <p className="absolute top-20 left-1/2 w-max -translate-x-1/2 bg-black p-1.5 text-[10px] text-[#58f8d8]">Sin edificios {clearLeft}</p>
         )}
         {(phase === "ready" || phase === "playing") && clearLeft === 0 && garage.stock.clear > 0 && (
           <PixelButton

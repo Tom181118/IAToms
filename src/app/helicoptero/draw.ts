@@ -1,66 +1,35 @@
-import { GROUND, HEIGHT, HELI_X, WIDTH, type World } from "./engine";
+import { GROUND, HELI_X, type World } from "./engine";
 import { drawExplosion, shakeY } from "./explosion";
 import { drawObstacle } from "./obstacles";
+import {
+  BLEED,
+  drawClouds,
+  drawSky,
+  drawSunAndMoon,
+  PIXEL_SCALE,
+  SCREEN_HEIGHT,
+  SCREEN_WIDTH,
+  type Sky,
+  skyAt,
+} from "./sky";
 import { COLORS } from "./sprites";
 import { drawVehicle, shipFor, type Vehicle } from "./vehicles";
 
-/** Cada píxel de la pantalla de 8 bits equivale a 2 unidades del motor. */
-const PIXEL_SCALE = 2;
-export const SCREEN_WIDTH = WIDTH / PIXEL_SCALE;
-export const SCREEN_HEIGHT = HEIGHT / PIXEL_SCALE;
-
 const GROUND_Y = GROUND / PIXEL_SCALE;
-/** Se dibuja de más arriba y abajo para que la sacudida no enseñe los bordes. */
-const BLEED = 8;
-
 const toScreen = (value: number) => Math.round(value / PIXEL_SCALE);
 
-const SKY = [
-  { y: -BLEED, color: COLORS.night },
-  { y: 95, color: COLORS.indigo },
-  { y: 165, color: COLORS.purple },
-  { y: 220, color: COLORS.orange },
-];
-const STARS = Array.from({ length: 22 }, (_, i) => ({ x: (i * 67 + 11) % SCREEN_WIDTH, y: (i * 37 + 9) % 85 }));
 const SKYLINE = [45, 70, 35, 85, 55, 75, 40, 62];
 const SKYLINE_WIDTH = 30;
 
-export function drawSky(ctx: CanvasRenderingContext2D, frame: number) {
-  SKY.forEach(({ y, color }, i) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(0, y, SCREEN_WIDTH, SCREEN_HEIGHT + BLEED - y);
-    if (i === 0) return;
-    // Tramado: mezcla dos colores alternando píxeles, cada vez más separados.
-    for (let row = 1; row <= 3; row++) {
-      for (let x = row % 2; x < SCREEN_WIDTH; x += 2 ** row) ctx.fillRect(x, y - row * 2, 1, 1);
-    }
-  });
-
-  STARS.forEach((star, i) => {
-    ctx.fillStyle = (Math.floor(frame / 8) + i) % 7 === 0 ? COLORS.steel : COLORS.white;
-    ctx.fillRect(star.x, star.y, 1, 1);
-  });
-
-  ctx.fillStyle = COLORS.yellow;
-  for (let row = -10; row <= 10; row++) {
-    const half = Math.round(Math.sqrt(10.5 ** 2 - row ** 2));
-    ctx.fillRect(38 - half, 48 + row, half * 2, 1);
-  }
-  ctx.fillStyle = COLORS.orange;
-  ctx.fillRect(33, 43, 4, 3);
-  ctx.fillRect(41, 50, 3, 3);
-  ctx.fillRect(35, 53, 2, 2);
-}
-
-function drawSkyline(ctx: CanvasRenderingContext2D, distance: number) {
+function drawSkyline(ctx: CanvasRenderingContext2D, sky: Sky, distance: number) {
   const scroll = Math.floor((distance * 0.25) / PIXEL_SCALE);
   const first = Math.floor(scroll / SKYLINE_WIDTH);
   for (let i = first; i <= first + SCREEN_WIDTH / SKYLINE_WIDTH + 1; i++) {
     const height = SKYLINE[i % SKYLINE.length];
     const x = i * SKYLINE_WIDTH - scroll;
-    ctx.fillStyle = COLORS.night;
+    ctx.fillStyle = sky.skyline;
     ctx.fillRect(x, GROUND_Y - height, SKYLINE_WIDTH - 3, height);
-    ctx.fillStyle = COLORS.indigo;
+    ctx.fillStyle = sky.windows;
     for (let n = 0; n < 6; n++) ctx.fillRect(x + 4 + ((n * 11 + i * 5) % 20), GROUND_Y - height + 6 + n * 5, 2, 2);
   }
 }
@@ -86,8 +55,11 @@ export function draw(
   const frame = Math.floor(time * 20);
   ctx.setTransform(1, 0, 0, 1, 0, world.crashed && !calm ? shakeY(crashAge) : 0);
 
-  drawSky(ctx, frame);
-  drawSkyline(ctx, world.distance);
+  const sky = skyAt(world.elapsed);
+  drawSky(ctx, sky, frame);
+  drawSunAndMoon(ctx, world.elapsed, frame);
+  drawClouds(ctx, sky, world.distance);
+  drawSkyline(ctx, sky, world.distance);
   for (const { kind, x, center, gap, removed } of world.towers) {
     if (removed) continue;
     const top = toScreen(center - gap / 2);

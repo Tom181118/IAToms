@@ -18,6 +18,8 @@ export type World = {
   y: number;
   velocity: number;
   distance: number;
+  /** Segundos de vuelo. */
+  elapsed: number;
   score: number;
   crashed: boolean;
   /** Segundos desde el último punto. */
@@ -31,6 +33,7 @@ export const createWorld = (): World => ({
   y: HEIGHT * 0.42,
   velocity: 0,
   distance: 0,
+  elapsed: 0,
   score: 0,
   crashed: false,
   sinceScore: 0,
@@ -111,6 +114,7 @@ export function step(world: World, random: () => number = Math.random) {
 
   const dx = difficulty(world.score).speed * STEP;
   world.distance += dx;
+  world.elapsed += STEP;
   world.sinceScore += STEP;
   world.clearFor = Math.max(0, world.clearFor - STEP);
   world.velocity += GRAVITY * STEP;

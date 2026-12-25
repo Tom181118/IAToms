@@ -1,4 +1,4 @@
-import { drawSky, SCREEN_HEIGHT, SCREEN_WIDTH } from "./draw";
+import { drawMoon, drawSky, DUSK, SCREEN_HEIGHT, SCREEN_WIDTH } from "./sky";
 import { COLORS } from "./sprites";
 import { drawVehicle, type Vehicle } from "./vehicles";
 
@@ -62,7 +62,8 @@ export function drawAirport(ctx: CanvasRenderingContext2D, ship: Vehicle, time: 
   const frame = Math.floor(time * 20);
   const rect = painter(ctx);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  drawSky(ctx, frame);
+  drawSky(ctx, DUSK, frame);
+  drawMoon(ctx, 38, 48);
   drawTerminal(rect);
   drawControlTower(rect, frame);
   drawWindsock(rect, frame);
