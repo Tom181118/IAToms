@@ -184,7 +184,7 @@ export function Game() {
           height={SCREEN_HEIGHT}
           className="block aspect-[9/14] w-full [image-rendering:pixelated]"
           role="img"
-          aria-label="Estufa encendida con una sartén y comida cocinándose"
+          aria-label="Estufa vista desde arriba, con comida cocinándose en una sartén"
         />
         {phase === "menu" && (
           <div className="absolute inset-0 flex flex-col justify-between px-6 pt-[14%] pb-2">
@@ -225,12 +225,12 @@ export function Game() {
         {phase === "playing" && (
           <>
             {message && (
-              <p className={`absolute inset-x-0 top-[28%] text-sm ${message.color}`}>
+              <p className={`absolute inset-x-0 top-[30%] text-sm ${message.color}`}>
                 {message.text}
                 {hud.streak > 1 && <span className="mt-2 block text-[10px]">Racha x{hud.streak}</span>}
               </p>
             )}
-            <p className="absolute inset-x-0 bottom-[8%] text-xs">{hud.action}</p>
+            <p className="absolute inset-x-0 bottom-[3%] text-xs">{hud.action}</p>
           </>
         )}
         {phase === "over" && (
