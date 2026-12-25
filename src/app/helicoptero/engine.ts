@@ -20,6 +20,8 @@ export type World = {
   distance: number;
   score: number;
   crashed: boolean;
+  /** Segundos desde el último punto. */
+  sinceScore: number;
   towers: Tower[];
 };
 
@@ -29,6 +31,7 @@ export const createWorld = (): World => ({
   distance: 0,
   score: 0,
   crashed: false,
+  sinceScore: 0,
   towers: [],
 });
 
@@ -87,6 +90,7 @@ export function step(world: World, random: () => number = Math.random) {
 
   const dx = difficulty(world.score).speed * STEP;
   world.distance += dx;
+  world.sinceScore += STEP;
   world.velocity += GRAVITY * STEP;
   world.y += world.velocity * STEP;
   if (world.y < HALF_H) {
@@ -104,6 +108,7 @@ export function step(world: World, random: () => number = Math.random) {
     if (!tower.passed && tower.x + TOWER_WIDTH < HELI_X - HALF_W) {
       tower.passed = true;
       world.score += 1;
+      world.sinceScore = 0;
     }
   }
   if (world.y > GROUND - HALF_H) world.crashed = true;

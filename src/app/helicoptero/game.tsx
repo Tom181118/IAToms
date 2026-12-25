@@ -8,6 +8,7 @@ import { draw, SCREEN_HEIGHT, SCREEN_WIDTH } from "./draw";
 import { createWorld, lift, STEP, step } from "./engine";
 import { EXPLOSION_SECONDS } from "./explosion";
 import { createSound, type Sound } from "./sound";
+import { vehicleAt } from "./vehicles";
 
 const pixelFont = Press_Start_2P({ weight: "400", subsets: ["latin"] });
 
@@ -91,7 +92,10 @@ export function Game() {
       previous = now;
       while (pending >= STEP) {
         pending -= STEP;
-        if (phaseRef.current === "playing") step(world);
+        if (phaseRef.current !== "playing") continue;
+        const before = vehicleAt(world.score);
+        step(world);
+        if (vehicleAt(world.score) !== before) soundRef.current?.upgrade();
       }
       if (phaseRef.current === "playing") {
         setScore(world.score);
@@ -132,6 +136,7 @@ export function Game() {
           aria-label="Helicóptero volando entre obstáculos"
         />
         <p className="absolute inset-x-0 top-4 text-3xl">{score}</p>
+        <p className="absolute inset-x-0 top-15 text-[10px]">{vehicleAt(score).name}</p>
         {phase === "ready" && (
           <p className="absolute inset-x-4 bottom-1/4 text-xs leading-6">Toca la pantalla o pulsa espacio para volar</p>
         )}

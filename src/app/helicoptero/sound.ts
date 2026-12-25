@@ -1,4 +1,4 @@
-import { BPM, notesAt, TOTAL_STEPS } from "./song";
+import { BPM, frequency, notesAt, TOTAL_STEPS } from "./song";
 
 const STEP_SECONDS = 60 / BPM / 4;
 const LOOKAHEAD = 0.15;
@@ -64,6 +64,12 @@ export function createSynth(ctx: BaseAudioContext) {
       if (notes.snare) noise(out, hiss, time, 0.12, 0.24);
       if (notes.hat) noise(out, hiss, time, 0.03, 0.07);
     },
+    playUpgrade(out: AudioNode, time: number) {
+      ["E5", "G5", "B5", "E6"].forEach((note, i) => {
+        const hz = frequency(note);
+        tone(out, "square", hz, hz, time + i * 0.06, 0.14, 0.12);
+      });
+    },
     playExplosion(out: AudioNode, time: number) {
       noise(out, crunch, time, 1.1, 0.6);
       noise(out, hiss, time, 0.25, 0.35);
@@ -116,6 +122,9 @@ export function createSound() {
       };
       schedule();
       timer = setInterval(schedule, 40);
+    },
+    upgrade() {
+      synth.playUpgrade(master, ctx.currentTime);
     },
     explode() {
       stopMusic();

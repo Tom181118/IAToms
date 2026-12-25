@@ -1,7 +1,8 @@
 import { GROUND, HEIGHT, HELI_X, WIDTH, type World } from "./engine";
 import { drawExplosion, shakeY } from "./explosion";
 import { drawObstacle } from "./obstacles";
-import { COLORS, drawHelicopter } from "./sprites";
+import { COLORS } from "./sprites";
+import { drawVehicle, vehicleAt } from "./vehicles";
 
 /** Cada píxel de la pantalla de 8 bits equivale a 2 unidades del motor. */
 const PIXEL_SCALE = 2;
@@ -90,13 +91,16 @@ export function draw(ctx: CanvasRenderingContext2D, world: World, time: number, 
 
   const x = toScreen(HELI_X);
   const y = toScreen(world.y);
+  const vehicle = vehicleAt(world.score);
   if (world.crashed) {
-    drawExplosion(ctx, x, y, crashAge);
+    drawExplosion(ctx, x, y, crashAge, vehicle.debris);
     if (!calm && crashAge < 0.07) {
       ctx.fillStyle = COLORS.white;
       ctx.fillRect(0, -BLEED, SCREEN_WIDTH, SCREEN_HEIGHT + BLEED * 2);
     }
   } else {
-    drawHelicopter(ctx, x, y, world.velocity < -120 ? -1 : world.velocity > 220 ? 1 : 0, frame);
+    const changing = world.score > 0 && world.score === vehicle.from && world.sinceScore < 0.6;
+    const glow = changing && !calm && Math.floor(world.sinceScore * 10) % 2 === 0;
+    drawVehicle(ctx, vehicle, x, y, world.velocity < -120 ? -1 : world.velocity > 220 ? 1 : 0, frame, glow);
   }
 }

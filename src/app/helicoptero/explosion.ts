@@ -25,7 +25,7 @@ const DEBRIS = Array.from({ length: 16 }, (_, i) => {
     vx: Math.cos(angle) * speed,
     vy: Math.sin(angle) * speed - 45,
     size: i % 3 === 0 ? 4 : 2,
-    color: [COLORS.green, COLORS.teal, COLORS.white, COLORS.yellow][i % 4],
+    colorIndex: i % 4,
   };
 });
 
@@ -48,12 +48,13 @@ function drawBlast(ctx: CanvasRenderingContext2D, x: number, y: number, size: nu
   }
 }
 
-export function drawExplosion(ctx: CanvasRenderingContext2D, originX: number, originY: number, age: number) {
+export function drawExplosion(ctx: CanvasRenderingContext2D, originX: number, originY: number, age: number, debris: string[]) {
   if (age >= EXPLOSION_SECONDS) return;
   const time = Math.floor(age * FRAMES_PER_SECOND) / FRAMES_PER_SECOND;
 
+  const colors = [...debris, COLORS.white, COLORS.yellow];
   for (const piece of DEBRIS) {
-    ctx.fillStyle = piece.color;
+    ctx.fillStyle = colors[piece.colorIndex % colors.length];
     const x = originX + piece.vx * time;
     const y = originY + piece.vy * time + 130 * time * time;
     ctx.fillRect(snap(x), snap(y), piece.size, piece.size);
