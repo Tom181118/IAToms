@@ -1,5 +1,6 @@
-import { GROUND, HEIGHT, HELI_X, TOWER_WIDTH, WIDTH, type World } from "./engine";
+import { GROUND, HEIGHT, HELI_X, WIDTH, type World } from "./engine";
 import { drawExplosion, shakeY } from "./explosion";
+import { drawObstacle } from "./obstacles";
 import { COLORS, drawHelicopter } from "./sprites";
 
 /** Cada píxel de la pantalla de 8 bits equivale a 2 unidades del motor. */
@@ -63,40 +64,6 @@ function drawSkyline(ctx: CanvasRenderingContext2D, distance: number) {
   }
 }
 
-function drawBuilding(ctx: CanvasRenderingContext2D, x: number, top: number, bottom: number, roofAtTop: boolean) {
-  const width = TOWER_WIDTH / PIXEL_SCALE;
-  const height = bottom - top;
-  ctx.fillStyle = COLORS.black;
-  ctx.fillRect(x, top, width, height);
-  ctx.fillStyle = COLORS.brick;
-  ctx.fillRect(x + 1, top, width - 2, height);
-  ctx.fillStyle = COLORS.brickLight;
-  ctx.fillRect(x + 1, top, 2, height);
-  ctx.fillStyle = COLORS.brickDark;
-  ctx.fillRect(x + width - 4, top, 3, height);
-
-  const rows = Math.floor((height - 14) / 12);
-  for (let row = 0; row < rows; row++) {
-    const y = roofAtTop ? top + 12 + row * 12 : bottom - 18 - row * 12;
-    for (let col = 0; col < 3; col++) {
-      ctx.fillStyle = COLORS.black;
-      ctx.fillRect(x + 4 + col * 7, y, 5, 7);
-      ctx.fillStyle = (row * 5 + col * 3) % 4 === 0 ? COLORS.brickDark : COLORS.yellow;
-      ctx.fillRect(x + 5 + col * 7, y + 1, 3, 5);
-    }
-  }
-
-  const roof = roofAtTop ? top : bottom - 7;
-  ctx.fillStyle = COLORS.black;
-  ctx.fillRect(x - 2, roof, width + 4, 7);
-  ctx.fillStyle = COLORS.gray;
-  ctx.fillRect(x - 1, roof + 1, width + 2, 5);
-  ctx.fillStyle = COLORS.white;
-  ctx.fillRect(x - 1, roof + 1, width + 2, 1);
-  ctx.fillStyle = COLORS.steel;
-  ctx.fillRect(x - 1, roof + 4, width + 2, 2);
-}
-
 function drawGround(ctx: CanvasRenderingContext2D, distance: number) {
   ctx.fillStyle = COLORS.black;
   ctx.fillRect(0, GROUND_Y, SCREEN_WIDTH, SCREEN_HEIGHT - GROUND_Y + BLEED);
@@ -113,9 +80,11 @@ export function draw(ctx: CanvasRenderingContext2D, world: World, time: number, 
 
   drawSky(ctx, frame);
   drawSkyline(ctx, world.distance);
-  for (const { x, center, gap } of world.towers) {
-    drawBuilding(ctx, toScreen(x), -BLEED, toScreen(center - gap / 2), false);
-    drawBuilding(ctx, toScreen(x), toScreen(center + gap / 2), GROUND_Y, true);
+  for (const { kind, x, center, gap } of world.towers) {
+    const top = toScreen(center - gap / 2);
+    const bottom = toScreen(center + gap / 2);
+    drawObstacle(ctx, kind, toScreen(x), top, top + BLEED, -1, frame);
+    drawObstacle(ctx, kind, toScreen(x), bottom, GROUND_Y - bottom, 1, frame);
   }
   drawGround(ctx, world.distance);
 

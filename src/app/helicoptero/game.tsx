@@ -129,7 +129,7 @@ export function Game() {
           height={SCREEN_HEIGHT}
           className="block aspect-[9/14] w-full [image-rendering:pixelated]"
           role="img"
-          aria-label="Helicóptero volando entre edificios"
+          aria-label="Helicóptero volando entre obstáculos"
         />
         <p className="absolute inset-x-0 top-4 text-3xl">{score}</p>
         {phase === "ready" && (
