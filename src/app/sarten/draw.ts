@@ -1,5 +1,5 @@
 import type { Cookware } from "./cookware";
-import { type Recipe, recipes, TONES, toneOf } from "./eggs";
+import { type Recipe, TONES, toneOf } from "./eggs";
 import { ACTION_SECONDS, ENTER_SECONDS, type Flame, isFailure, judge, LEAVE_SECONDS, LIVES, mostCooked, type Pan, type World } from "./engine";
 import { drawFeather, drawHen, type Mood } from "./hen";
 import type { Level } from "./levels";
@@ -10,8 +10,8 @@ export const SCREEN_WIDTH = 180;
 export const SCREEN_HEIGHT = 280;
 
 /** Contorno cálido en vez de negro. */
-const INK = "#3a2030";
-const PAPER = "#fff8e4";
+export const INK = "#3a2030";
+export const PAPER = "#fff8e4";
 const TILE = 15;
 /** Piso que se ve a cada lado de la estufa. */
 const SIDE = 10;
@@ -51,18 +51,18 @@ export function panAt(pans: number, x: number, y: number) {
   return distances.indexOf(Math.min(...distances));
 }
 
-type Ctx = CanvasRenderingContext2D;
+export type Ctx = CanvasRenderingContext2D;
 
 /** Píxeles de piso que sobran a cada lado y arriba y abajo de la cocina. */
 export type Margin = { x: number; y: number };
 
-function rect(ctx: Ctx, color: string, x: number, y: number, w: number, h: number) {
+export function rect(ctx: Ctx, color: string, x: number, y: number, w: number, h: number) {
   ctx.fillStyle = color;
   ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
 }
 
 /** Círculo sin suavizado, fila a fila. */
-function disc(ctx: Ctx, color: string, cx: number, cy: number, r: number) {
+export function disc(ctx: Ctx, color: string, cx: number, cy: number, r: number) {
   for (let y = -r; y <= r; y++) {
     const half = Math.round(Math.sqrt((r + 0.5) ** 2 - y * y));
     rect(ctx, color, cx - half, cy + y, half * 2 + 1, 1);
@@ -93,7 +93,7 @@ function drawFloor(ctx: Ctx, margin: Margin) {
 }
 
 /** Papel de comanda, con el borde de abajo rasgado. */
-function drawPaper(ctx: Ctx, x: number, y: number, w: number, h: number) {
+export function drawPaper(ctx: Ctx, x: number, y: number, w: number, h: number) {
   rect(ctx, "#6898ac", x + 2, y + 2, w, h);
   rect(ctx, INK, x - 1, y - 1, w + 2, h + 1);
   rect(ctx, PAPER, x, y, w, h);
@@ -105,7 +105,7 @@ function drawPaper(ctx: Ctx, x: number, y: number, w: number, h: number) {
 }
 
 /** Chinche que sujeta el papel de arriba. */
-function drawPin(ctx: Ctx, x: number) {
+export function drawPin(ctx: Ctx, x: number) {
   disc(ctx, INK, x, 0, 3);
   disc(ctx, "#d8402c", x, 0, 2);
   rect(ctx, PAPER, x - 1, -1, 1, 1);
@@ -231,7 +231,7 @@ type Pose = {
   height?: number;
 };
 
-function drawEgg(ctx: Ctx, recipe: Recipe, stage: 0 | 1, tone: number, { x: cx, y: cy, turn = 1, scale, height = 0 }: Pose) {
+export function drawEgg(ctx: Ctx, recipe: Recipe, stage: 0 | 1, tone: number, { x: cx, y: cy, turn = 1, scale, height = 0 }: Pose) {
   const shape = recipe.shapes[stage];
   const rx = Math.max(1, Math.round(recipe.size[0] * scale));
   const ry = Math.max(1, Math.round(recipe.size[1] * scale * Math.abs(turn)));
@@ -506,21 +506,4 @@ export function drawCoinGain(ctx: Ctx, coins: number, age: number) {
   disc(ctx, INK, x + 17, y + 3, 5);
   disc(ctx, "#f8b800", x + 17, y + 3, 4);
   rect(ctx, PAPER, x + 16, y + 1, 3, 5);
-}
-
-/** Portada: una sartén que va haciendo cada receta. */
-export function drawTitle(ctx: Ctx, margin: Margin, cookware: Cookware, time: number) {
-  const spots = layoutFor(1);
-  drawFloor(ctx, margin);
-  drawHen(ctx, 23, 23, Math.floor(time / 2.4) % 2 ? "happy" : "calm", 1, time);
-  drawPaper(ctx, 52, 0, 86, 41);
-  drawPin(ctx, 95);
-  drawStove(ctx, spots, [2]);
-  drawFlames(ctx, spots[0], 2, time);
-  drawCookware(ctx, cookware, spots[0]);
-  const cycle = time / 2.4;
-  const recipe = recipes[Math.floor(cycle) % recipes.length];
-  const t = (cycle % 1) * 3 - 1;
-  if (t > 0 && t < 1) drawAction(ctx, spots[0], recipe, 2, t);
-  else drawEgg(ctx, recipe, t <= 0 ? 0 : 1, t <= 0 ? 1 : 3, { x: spots[0].x, y: spots[0].y, scale: 1 });
 }

@@ -5,11 +5,12 @@ import { Jersey_15 } from "next/font/google";
 import { type ComponentProps, type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Leaderboard } from "@/shared/games/leaderboard";
 import { cn } from "@/shared/lib/cn";
+import { drawBreakfast } from "./breakfast";
 import { CoinIcon } from "./coin-icon";
 import { earnCoins, readCoins } from "./coins";
 import { ColorGuide } from "./color-guide";
 import { type Cookware, cookwares, readOwned, readSelected, takeCookware } from "./cookware";
-import { drawCoinGain, drawGame, drawSprinkle, drawTitle, layoutFor, type Margin, panAt, SCREEN_HEIGHT, SCREEN_WIDTH } from "./draw";
+import { drawCoinGain, drawGame, drawSprinkle, layoutFor, type Margin, panAt, SCREEN_HEIGHT, SCREEN_WIDTH } from "./draw";
 import { type Recipe, recipes } from "./eggs";
 import { act, createWorld, LEAVE_SECONDS, mostCooked, revive, STEP, step, type Verdict, type World } from "./engine";
 import { type InstallPrompt, isInstalled, type Platform, platformOf } from "./install";
@@ -106,7 +107,6 @@ export function Game() {
   const [muted, setMuted] = useState(false);
   const [best, setBest] = useState(0);
   const [coins, setCoins] = useState(0);
-  const cookwareRef = useRef(cookwares[0]);
   const [cookware, setCookware] = useState(cookwares[0]);
   const [stock, setStock] = useState(EMPTY_STOCK);
   /** Usar el servido automático en la partida que va a empezar. */
@@ -122,8 +122,7 @@ export function Game() {
 
   const refreshShop = useCallback(() => {
     setStock(readStock(localStorage));
-    cookwareRef.current = readSelected(localStorage);
-    setCookware(cookwareRef.current);
+    setCookware(readSelected(localStorage));
     setOwned(readOwned(localStorage));
     setCoins(readCoins(localStorage));
   }, []);
@@ -391,7 +390,7 @@ export function Game() {
         if (world.status !== "playing") finish(world);
       }
       const title = phaseRef.current === "menu" || phaseRef.current === "install" || phaseRef.current === "help" || phaseRef.current === "guide" || phaseRef.current === "levels" || phaseRef.current === "shop";
-      if (title) drawTitle(ctx!, marginRef.current, cookwareRef.current, now / 1000);
+      if (title) drawBreakfast(ctx!, marginRef.current, now / 1000);
       else {
         drawGame(ctx!, marginRef.current, world, platedRef.current, now / 1000);
         drawSprinkle(ctx!, world.pans.length, (now - sprinkledAt.current) / 1000);
@@ -438,7 +437,7 @@ export function Game() {
             {/* Se anuncia en el idioma al que cambia. */}
             <GameButton
               lang={lang === "es" ? "en" : "es"}
-              className="absolute top-[20.5%] right-[7.5%] flex items-center gap-1.5 bg-[#b4e4f8] px-2 text-xl hover:bg-[#8cd4f0]"
+              className="absolute top-1 left-1 landscape:right-full landscape:left-auto flex items-center gap-1.5 bg-[#b4e4f8] px-2 text-xl hover:bg-[#8cd4f0]"
               onClick={switchLang}
             >
               <Languages size={18} aria-hidden="true" /> {lang === "es" ? "English" : "Español"}
