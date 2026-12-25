@@ -5,10 +5,12 @@ import { Jersey_15 } from "next/font/google";
 import { type ComponentProps, type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Leaderboard } from "@/shared/games/leaderboard";
 import { cn } from "@/shared/lib/cn";
+import { CoinIcon } from "./coin-icon";
+import { earnCoins, readCoins } from "./coins";
 import { ColorGuide } from "./color-guide";
-import { drawGame, drawTitle, layoutFor, panAt, SCREEN_HEIGHT, SCREEN_WIDTH } from "./draw";
+import { drawCoinGain, drawGame, drawTitle, layoutFor, panAt, SCREEN_HEIGHT, SCREEN_WIDTH } from "./draw";
 import { type Recipe, recipes } from "./eggs";
-import { act, createWorld, LIVES, mostCooked, STEP, step, type Verdict, type World } from "./engine";
+import { act, createWorld, LEAVE_SECONDS, mostCooked, STEP, step, type Verdict, type World } from "./engine";
 import { LAST_LEVEL, levelConfig, newsFor, readUnlocked, unlockAfter } from "./levels";
 import { createSound, type Sound } from "./sound";
 import { type Lang, newsText, readLang, saveLang, texts } from "./texts";
@@ -73,6 +75,8 @@ const readBest = () => Number(localStorage.getItem(BEST_KEY)) || 0;
 export function Game() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef(createWorld());
+  /** Cuándo cae en el plato el último huevo servido. */
+  const coinAt = useRef(Number.NEGATIVE_INFINITY);
   const platedRef = useRef<Recipe | null>(null);
   const phaseRef = useRef<Phase>("menu");
   const soundRef = useRef<Sound | null>(null);
@@ -82,12 +86,14 @@ export function Game() {
   const [hud, setHud] = useState(() => readHud(createWorld()));
   const [muted, setMuted] = useState(false);
   const [best, setBest] = useState(0);
+  const [coins, setCoins] = useState(0);
   const [lang, setLang] = useState<Lang>("es");
   const t = texts[lang];
 
   useEffect(() => {
     setMuted(localStorage.getItem(MUTED_KEY) === "1");
     setBest(readBest());
+    setCoins(readCoins(localStorage));
     setLang(readLang(localStorage));
     setUnlocked(readUnlocked(localStorage));
     const onVisibility = () => (document.hidden ? soundRef.current?.pause() : soundRef.current?.unlock());
@@ -130,6 +136,7 @@ export function Game() {
   function prepare(next: number, score = 0) {
     worldRef.current = createWorld(next, score);
     platedRef.current = null;
+    coinAt.current = Number.NEGATIVE_INFINITY;
     setLevel(next);
     setHud(readHud(worldRef.current));
     goTo("intro");
@@ -145,8 +152,14 @@ export function Game() {
     const world = worldRef.current;
     const pan = world.pans[index];
     const sound = wakeSound();
+    const servedBefore = world.served;
     const verdict = act(world, index);
     if (!verdict) return;
+    if (world.served > servedBefore) {
+      setCoins(earnCoins(localStorage, world.served - servedBefore));
+      coinAt.current = performance.now() + LEAVE_SECONDS * 1000;
+      sound.coin(LEAVE_SECONDS);
+    }
     if (verdict === "perfect") sound.perfect();
     else if (verdict === "good") sound.good();
     else sound.fail();
@@ -228,7 +241,10 @@ export function Game() {
       }
       const title = phaseRef.current === "menu" || phaseRef.current === "help" || phaseRef.current === "guide" || phaseRef.current === "levels";
       if (title) drawTitle(ctx!, now / 1000);
-      else drawGame(ctx!, world, platedRef.current, now / 1000);
+      else {
+        drawGame(ctx!, world, platedRef.current, now / 1000);
+        drawCoinGain(ctx!, (now - coinAt.current) / 1000);
+      }
       frame = requestAnimationFrame(loop);
     }
     frame = requestAnimationFrame(loop);
@@ -264,7 +280,10 @@ export function Game() {
               Cook<br />the Egg
             </h2>
             <nav className="mt-auto grid gap-1.5" aria-label={t.menuLabel}>
-              {best > 0 && <p className={`text-2xl text-[#f8d048] ${OUTLINE}`}>{t.best(best)}</p>}
+              <div className="flex items-center justify-between border-2 border-[#3a2030] bg-[#fce08c] px-2 py-1 text-xl leading-none">
+                <p className="flex items-center gap-1.5"><CoinIcon className="size-5" /> {t.coins(coins)}</p>
+                {best > 0 && <p>{t.best(best)}</p>}
+              </div>
               <GameButton main onClick={() => prepare(unlocked)}>{unlocked > 1 ? t.resume(unlocked) : t.start}</GameButton>
               <div className="grid grid-cols-2 gap-1.5">
                 <GameButton className="px-1 text-xl" onClick={() => goTo("levels")}>{t.levels}</GameButton>
@@ -359,6 +378,17 @@ export function Game() {
             </div>
           </>
         )}
+        {inGame && (
+          <p
+            role="img"
+            aria-label={t.coins(coins)}
+            data-testid="coins"
+            className={`absolute top-[90.4%] left-[56%] flex h-[7.5%] items-center gap-[1cqw] text-[7.5cqw] leading-none text-[#f8d048] ${OUTLINE}`}
+          >
+            <CoinIcon className="size-[7cqw]" />
+            {coins}
+          </p>
+        )}
         {phase === "playing" &&
           layoutFor(config.pans).map((spot, i) => {
             const verdict = hud.verdicts[i];
@@ -401,6 +431,7 @@ export function Game() {
               {finished ? t.finishedDetail : t.wonLevel(level)}<br />
               {t.points(hud.score)}
             </p>
+            <CoinsEarned text={t.coins(hud.served)} />
             {!finished && <GameButton main onClick={() => prepare(level + 1, hud.score)}>{t.next}</GameButton>}
             <GameButton onClick={() => goTo("menu")}>{t.menu}</GameButton>
           </Ticket>
@@ -411,6 +442,7 @@ export function Game() {
               {t.overDetail}<br />
               {t.best(best)}
             </p>
+            {hud.served > 0 && <CoinsEarned text={t.coins(hud.served)} />}
             <GameButton main onClick={() => prepare(level)}>{t.retry}</GameButton>
             <GameButton onClick={() => goTo("menu")}>{t.menu}</GameButton>
           </Ticket>
@@ -431,6 +463,14 @@ export function Game() {
       </div>
       <Leaderboard game="sarten" lang={lang} score={(phase === "over" || finished) && hud.score > 0 ? hud.score : null} />
     </>
+  );
+}
+
+function CoinsEarned({ text }: { text: string }) {
+  return (
+    <p className="flex items-center justify-center gap-1.5 text-2xl leading-none">
+      <CoinIcon className="size-6" /> +{text}
+    </p>
   );
 }
 

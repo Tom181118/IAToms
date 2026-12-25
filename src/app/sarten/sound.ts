@@ -158,6 +158,12 @@ export function createSound() {
     stir() {
       for (let i = 0; i < 4; i++) noise(master, ctx.currentTime + i * 0.18, 0.12, 0.14);
     },
+    /** Suena cuando el huevo llega al plato. */
+    coin(delay: number) {
+      const at = ctx.currentTime + delay;
+      tone(master, "square", 988, 988, at, 0.07, 0.09);
+      tone(master, "square", 1319, 1319, at + 0.07, 0.22, 0.09);
+    },
     win() {
       melody(["C5", "E5", "G5", "C6", "G5", "C6"], 0.1, 0.2);
     },

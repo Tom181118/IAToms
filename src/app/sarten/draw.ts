@@ -366,6 +366,19 @@ export function drawGame(ctx: Ctx, world: World, plated: Recipe | null, time: nu
   pans.forEach((pan, i) => flying(pan) && drawContents(ctx, spots[i], pan, config, time));
 }
 
+/** "+1" que sube desde el plato. `age` son los segundos desde que cayó el huevo. */
+export function drawCoinGain(ctx: Ctx, age: number) {
+  if (age < 0 || age > 0.8) return;
+  const x = PLATE.x - 8;
+  const y = Math.round(PLATE.y - 16 - age * 22);
+  const plus = [[0, 3, 5, 1], [2, 1, 1, 5], [8, 0, 2, 7], [7, 1, 1, 1], [7, 6, 4, 1]];
+  for (const [dx, dy, w, h] of plus) rect(ctx, INK, x + dx - 1, y + dy - 1, w + 2, h + 2);
+  for (const [dx, dy, w, h] of plus) rect(ctx, "#f8d048", x + dx, y + dy, w, h);
+  disc(ctx, INK, x + 17, y + 3, 5);
+  disc(ctx, "#f8b800", x + 17, y + 3, 4);
+  rect(ctx, PAPER, x + 16, y + 1, 3, 5);
+}
+
 /** Portada: una sartén que va haciendo cada receta. */
 export function drawTitle(ctx: Ctx, time: number) {
   const spots = layoutFor(1);
