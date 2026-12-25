@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { drawSample } from "./draw";
 import { type Recipe, TONES } from "./eggs";
+import type { Texts } from "./texts";
 
 const WIDTH = 36;
 const HEIGHT = 30;
@@ -17,11 +18,12 @@ function EggIcon({ recipe, tone }: { recipe: Recipe; tone: number }) {
 }
 
 /** Los colores por los que pasa un huevo y qué hacer en cada uno. */
-export function ColorGuide({ recipe }: { recipe: Recipe }) {
-  const labels = ["Crudo", "Casi", recipe.action, "Servir", "Quemado"];
+export function ColorGuide({ recipe, t }: { recipe: Recipe; t: Texts }) {
+  const { name, action } = t.recipes[recipe.id];
+  const labels = [t.raw, t.almost, action, t.serve, t.burnt];
   return (
     <div className="@container">
-      <ol className="grid grid-cols-5 bg-[#3c6470] text-[#fff8e4]" aria-label={`Colores: ${recipe.name}`}>
+      <ol className="grid grid-cols-5 bg-[#3c6470] text-[#fff8e4]" aria-label={t.colorsOf(name)}>
         {TONES.map((tone) => {
           const target = tone === 2 || tone === 3;
           return (

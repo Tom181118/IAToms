@@ -7,9 +7,6 @@ type Shape = (x: number, y: number) => Layer | null;
 
 export type Recipe = {
   id: "frito" | "revuelto" | "tortilla";
-  name: string;
-  /** Lo que se hace a media cocción. */
-  action: string;
   fromLevel: number;
   /** Medio ancho y medio alto en una sartén grande. */
   size: readonly [number, number];
@@ -64,8 +61,6 @@ const foldedShape: Shape = (x, y) => {
 export const recipes: readonly Recipe[] = [
   {
     id: "frito",
-    name: "Huevo frito",
-    action: "Voltear",
     fromLevel: 1,
     size: [31, 28],
     colors: {
@@ -77,8 +72,6 @@ export const recipes: readonly Recipe[] = [
   },
   {
     id: "revuelto",
-    name: "Huevo revuelto",
-    action: "Revolver",
     fromLevel: 3,
     size: [32, 30],
     colors: {
@@ -90,8 +83,6 @@ export const recipes: readonly Recipe[] = [
   },
   {
     id: "tortilla",
-    name: "Tortilla",
-    action: "Doblar",
     fromLevel: 8,
     size: [33, 32],
     colors: {

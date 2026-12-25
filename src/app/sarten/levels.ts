@@ -34,13 +34,15 @@ export function levelConfig(level: number): Level {
   };
 }
 
+export type News = { kind: "recipe"; recipe: Recipe } | { kind: "pans"; pans: number } | { kind: "flames" };
+
 /** Lo que estrena un nivel, para anunciarlo antes de empezar. */
-export function newsFor(level: number): string | null {
-  const recipe = recipes.find((recipe) => recipe.fromLevel === level);
+export function newsFor(level: number): News | null {
   if (level === 1) return null;
-  if (recipe) return `Nuevo: ${recipe.name.toLowerCase()}`;
-  if ((level - 1) % LEVELS_PER_PAN === 0) return `¡Ahora con ${levelConfig(level).pans} sartenes!`;
-  return level === 4 ? "Ojo: el fuego sube y baja" : null;
+  const recipe = recipes.find((recipe) => recipe.fromLevel === level);
+  if (recipe) return { kind: "recipe", recipe };
+  if ((level - 1) % LEVELS_PER_PAN === 0) return { kind: "pans", pans: levelConfig(level).pans };
+  return level === 4 ? { kind: "flames" } : null;
 }
 
 const UNLOCKED_KEY = "sarten:nivel";

@@ -1,6 +1,6 @@
 "use client";
 
-import { Volume2, VolumeX } from "lucide-react";
+import { Languages, Volume2, VolumeX } from "lucide-react";
 import { Jersey_15 } from "next/font/google";
 import { type ComponentProps, type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Leaderboard } from "@/shared/games/leaderboard";
@@ -11,6 +11,7 @@ import { type Recipe, recipes } from "./eggs";
 import { act, createWorld, LIVES, mostCooked, STEP, step, type Verdict, type World } from "./engine";
 import { LAST_LEVEL, levelConfig, newsFor, readUnlocked, unlockAfter } from "./levels";
 import { createSound, type Sound } from "./sound";
+import { type Lang, newsText, readLang, saveLang, texts } from "./texts";
 
 const pixelFont = Jersey_15({ weight: "400", subsets: ["latin"] });
 
@@ -19,11 +20,11 @@ const BEST_KEY = "sarten:record-huevos";
 
 type Phase = "menu" | "levels" | "help" | "guide" | "intro" | "playing" | "won" | "over";
 
-const MESSAGES: Record<Verdict, { text: string; color: string }> = {
-  raw: { text: "¡Está crudo!", color: "text-[#b4e4f8]" },
-  good: { text: "¡Rico!", color: "text-[#fff8e4]" },
-  perfect: { text: "¡En su punto!", color: "text-[#f8d048]" },
-  burnt: { text: "¡Al carbón!", color: "text-[#ff9c80]" },
+const VERDICT_COLORS: Record<Verdict, string> = {
+  raw: "text-[#b4e4f8]",
+  good: "text-[#fff8e4]",
+  perfect: "text-[#f8d048]",
+  burnt: "text-[#ff9c80]",
 };
 
 const OUTLINE = "[text-shadow:2px_0_#3a2030,-2px_0_#3a2030,0_2px_#3a2030,0_-2px_#3a2030,1px_1px_#3a2030,-1px_1px_#3a2030,1px_-1px_#3a2030,-1px_-1px_#3a2030]";
@@ -56,8 +57,8 @@ const readHud = (world: World) => ({
   lives: world.lives,
   streak: world.streak,
   served: world.served,
-  recipe: world.pans[0].recipe.name,
-  action: world.pans[0].stage === 0 ? world.pans[0].recipe.action : "Servir",
+  recipe: world.pans[0].recipe.id,
+  stage: world.pans[0].stage,
   verdicts: world.pans.map((pan) => (pan.phase === "acting" || pan.phase === "leaving" ? pan.verdict : null)),
 });
 
@@ -81,10 +82,13 @@ export function Game() {
   const [hud, setHud] = useState(() => readHud(createWorld()));
   const [muted, setMuted] = useState(false);
   const [best, setBest] = useState(0);
+  const [lang, setLang] = useState<Lang>("es");
+  const t = texts[lang];
 
   useEffect(() => {
     setMuted(localStorage.getItem(MUTED_KEY) === "1");
     setBest(readBest());
+    setLang(readLang(localStorage));
     setUnlocked(readUnlocked(localStorage));
     const onVisibility = () => (document.hidden ? soundRef.current?.pause() : soundRef.current?.unlock());
     document.addEventListener("visibilitychange", onVisibility);
@@ -109,6 +113,12 @@ export function Game() {
     setMuted(next);
     soundRef.current?.setMuted(next);
     localStorage.setItem(MUTED_KEY, next ? "1" : "0");
+  }
+
+  function switchLang() {
+    const next = lang === "es" ? "en" : "es";
+    setLang(next);
+    saveLang(localStorage, next);
   }
 
   const goTo = useCallback((next: Phase) => {
@@ -234,6 +244,7 @@ export function Game() {
   return (
     <>
       <div
+        lang={lang}
         onPointerDown={onPointerDown}
         // En móvil el audio solo se desbloquea al levantar el dedo.
         onPointerUp={() => soundRef.current?.unlock()}
@@ -245,25 +256,35 @@ export function Game() {
           height={SCREEN_HEIGHT}
           className="block aspect-[9/14] w-full [image-rendering:pixelated]"
           role="img"
-          aria-label="Doña Clueca, una gallina con pañuelo, vigila una estufa con huevos cocinándose en sartenes"
+          aria-label={t.canvas}
         />
         {phase === "menu" && (
           <div className="absolute inset-0 flex flex-col justify-between px-6 pb-3">
             <h2 className="absolute top-0 left-[28.9%] grid h-[14.8%] w-[47.8%] place-content-center text-[12cqw] leading-[0.8] text-[#d8402c]">
-              Sartén<br />Caliente
+              Cook<br />the Egg
             </h2>
-            <nav className="mt-auto grid gap-1.5" aria-label="Menú del juego">
-              {best > 0 && <p className={`text-2xl text-[#f8d048] ${OUTLINE}`}>Récord: {best}</p>}
-              <GameButton main onClick={() => prepare(unlocked)}>{unlocked > 1 ? `Seguir en el nivel ${unlocked}` : "A cocinar"}</GameButton>
-              <GameButton onClick={() => goTo("levels")}>Niveles</GameButton>
-              <GameButton onClick={() => goTo("guide")}>Guía de color</GameButton>
-              <GameButton onClick={() => goTo("help")}>Cómo jugar</GameButton>
+            <nav className="mt-auto grid gap-1.5" aria-label={t.menuLabel}>
+              {best > 0 && <p className={`text-2xl text-[#f8d048] ${OUTLINE}`}>{t.best(best)}</p>}
+              <GameButton main onClick={() => prepare(unlocked)}>{unlocked > 1 ? t.resume(unlocked) : t.start}</GameButton>
+              <div className="grid grid-cols-2 gap-1.5">
+                <GameButton className="px-1 text-xl" onClick={() => goTo("levels")}>{t.levels}</GameButton>
+                <GameButton className="px-1 text-xl" onClick={() => goTo("guide")}>{t.guide}</GameButton>
+                <GameButton className="px-1 text-xl" onClick={() => goTo("help")}>{t.help}</GameButton>
+                {/* Se anuncia en el idioma al que cambia. */}
+                <GameButton
+                  lang={lang === "es" ? "en" : "es"}
+                  className="flex items-center justify-center gap-1.5 bg-[#b4e4f8] px-1 text-xl hover:bg-[#8cd4f0]"
+                  onClick={switchLang}
+                >
+                  <Languages size={18} aria-hidden="true" /> {lang === "es" ? "English" : "Español"}
+                </GameButton>
+              </div>
             </nav>
           </div>
         )}
         {phase === "levels" && (
           <div className={NOTEBOOK}>
-            <h2 className="pr-10 text-4xl text-[#d8402c]">Elige un huevo</h2>
+            <h2 className="pr-10 text-4xl text-[#d8402c]">{t.pickEgg}</h2>
             <ul className="grid flex-1 grid-cols-5 content-center gap-x-1 gap-y-2 border-2 border-[#3a2030] bg-[#a8b4b0] p-1.5">
               {Array.from({ length: LAST_LEVEL }, (_, i) => i + 1).map((n) => {
                 const locked = n > unlocked;
@@ -272,7 +293,7 @@ export function Game() {
                     <button
                       type="button"
                       disabled={locked}
-                      aria-label={locked ? `Nivel ${n}, bloqueado` : `Nivel ${n}`}
+                      aria-label={locked ? t.locked(n) : t.level(n)}
                       onPointerDown={(event) => event.stopPropagation()}
                       onClick={() => prepare(n)}
                       className={cn(
@@ -287,59 +308,53 @@ export function Game() {
                 );
               })}
             </ul>
-            <p className="bg-[#fff8e4] text-xl">Una sartén más en cada fila</p>
-            <GameButton onClick={() => goTo("menu")}>Volver</GameButton>
+            <p className="bg-[#fff8e4] text-xl">{t.morePans}</p>
+            <GameButton onClick={() => goTo("menu")}>{t.back}</GameButton>
           </div>
         )}
         {phase === "guide" && (
           <div className={NOTEBOOK}>
-            <h2 className="pr-10 text-4xl text-[#d8402c]">Guía de color</h2>
+            <h2 className="pr-10 text-4xl text-[#d8402c]">{t.guide}</h2>
             <ul className="grid min-h-0 flex-1 touch-pan-y content-evenly gap-1 overflow-y-auto">
               {recipes.map((recipe) => (
                 <li key={recipe.id} className="grid gap-1 text-2xl leading-none ">
                   <span>
-                    {recipe.name}
-                    {recipe.fromLevel > 1 && <span className="text-lg "> desde el nivel {recipe.fromLevel}</span>}
+                    {t.recipes[recipe.id].name}
+                    {recipe.fromLevel > 1 && <span className="text-lg "> {t.fromLevel(recipe.fromLevel)}</span>}
                   </span>
-                  <ColorGuide recipe={recipe} />
+                  <ColorGuide recipe={recipe} t={t} />
                 </li>
               ))}
             </ul>
-            <p className="bg-[#fff8e4] text-xl leading-5">Si el huevo brilla, está en su punto</p>
-            <GameButton onClick={() => goTo("menu")}>Volver</GameButton>
+            <p className="bg-[#fff8e4] text-xl leading-5">{t.guideTip}</p>
+            <GameButton onClick={() => goTo("menu")}>{t.back}</GameButton>
           </div>
         )}
         {phase === "help" && (
           <div className={NOTEBOOK}>
-            <h2 className="pr-10 text-4xl text-[#d8402c]">Cómo jugar</h2>
+            <h2 className="pr-10 text-4xl text-[#d8402c]">{t.help}</h2>
             <div className="grid min-h-0 flex-1 touch-pan-y content-evenly gap-2 overflow-y-auto text-left text-xl leading-5">
-              <p>Doña Clueca es muy exigente con sus huevos.</p>
-              <p>Toca la sartén cuando el huevo tenga el color del <b className="text-[#d8402c]">marco amarillo</b> de su guía.</p>
-              <p>Primero volteas, revuelves o doblas. Luego sirves.</p>
-              <p>Si brilla, está en su punto: varios seguidos dan más puntos.</p>
-              <p>Cada huevo crudo o quemado te cuesta una pluma. Tienes tres.</p>
-              <p>Cada 5 niveles hay una sartén más, y todo va más rápido.</p>
-              <p>Con teclado: espacio, o 1 a 4 para elegir sartén.</p>
+              {t.helpLines.map((line) => <p key={line}>{line}</p>)}
             </div>
-            <GameButton onClick={() => goTo("menu")}>Volver</GameButton>
+            <GameButton onClick={() => goTo("menu")}>{t.back}</GameButton>
           </div>
         )}
         {inGame && (
           <>
-            <p className="sr-only" role="status">{hud.lives} plumas</p>
+            <p className="sr-only" role="status">{t.feathers(hud.lives)}</p>
             <div className="absolute top-0 left-[32.2%] grid h-[14.8%] w-[41.1%] place-content-center leading-none">
-              <p className="text-[6cqw]">Nivel {level}</p>
+              <p className="text-[6cqw]">{t.level(level)}</p>
               <p data-testid="score" className="text-[11cqw] leading-[0.75] text-[#d8402c]">{hud.score}</p>
-              <p className="text-[6cqw]">{hud.served}/{config.goal} huevos</p>
+              <p className="text-[6cqw]">{hud.served}/{config.goal} {t.eggs}</p>
             </div>
             <div className="absolute top-[90.4%] left-[5.6%] grid h-[7.5%] w-[48.9%] content-center px-[2%] text-left text-[6cqw] leading-none">
               {config.pans === 1 ? (
                 <p>
-                  {hud.recipe}
-                  <b className="block text-[7cqw] leading-[0.9] text-[#d8402c]">{hud.action}</b>
+                  {t.recipes[hud.recipe].name}
+                  <b className="block text-[7cqw] leading-[0.9] text-[#d8402c]">{hud.stage === 0 ? t.recipes[hud.recipe].action : t.serve}</b>
                 </p>
               ) : (
-                <p className="leading-[0.95]">Espera el color<br />marcado y toca</p>
+                <p className="leading-[0.95]">{t.waitColor[0]}<br />{t.waitColor[1]}</p>
               )}
             </div>
           </>
@@ -356,53 +371,53 @@ export function Game() {
                   "absolute w-max -translate-x-1/2 -translate-y-1/2 leading-none ",
                   OUTLINE,
                   config.pans === 1 ? "text-[11cqw]" : "text-[7.5cqw]",
-                  MESSAGES[verdict].color,
+                  VERDICT_COLORS[verdict],
                 )}
               >
-                {MESSAGES[verdict].text}
-                {verdict === "perfect" && hud.streak > 1 && <span className="mt-1 block text-[6cqw]">{hud.streak} seguidos</span>}
+                {t.verdicts[verdict]}
+                {verdict === "perfect" && hud.streak > 1 && <span className="mt-1 block text-[6cqw]">{t.streak(hud.streak)}</span>}
               </p>
             );
           })}
         {phase === "intro" && (
-          <Ticket title={`Comanda ${level}`}>
+          <Ticket title={t.order(level)}>
             <p className="text-2xl leading-6">
-              {config.goal} huevos<br />
-              {config.pans === 1 ? "1 sartén" : `${config.pans} sartenes`}
+              {config.goal} {t.eggs}<br />
+              {t.pans(config.pans)}
             </p>
-            {news && <p className="text-2xl leading-5 text-[#d8402c]">{news}</p>}
+            {news && <p className="text-2xl leading-5 text-[#d8402c]">{newsText(t, news)}</p>}
             {newRecipe && (
               <>
-                <ColorGuide recipe={newRecipe} />
-                <p className="text-xl leading-5">Toca cuando el huevo tenga el color marcado</p>
+                <ColorGuide recipe={newRecipe} t={t} />
+                <p className="text-xl leading-5">{t.introTip}</p>
               </>
             )}
-            <GameButton main onClick={start}>Cocinar</GameButton>
+            <GameButton main onClick={start}>{t.cook}</GameButton>
           </Ticket>
         )}
         {phase === "won" && (
-          <Ticket title={finished ? "¡Cocina maestra!" : "¡Pedido listo!"}>
+          <Ticket title={finished ? t.finished : t.won}>
             <p className="text-2xl leading-6">
-              {finished ? "Doña Clueca está orgullosa de ti" : `Nivel ${level} superado`}<br />
-              {hud.score} puntos
+              {finished ? t.finishedDetail : t.wonLevel(level)}<br />
+              {t.points(hud.score)}
             </p>
-            {!finished && <GameButton main onClick={() => prepare(level + 1, hud.score)}>Siguiente comanda</GameButton>}
-            <GameButton onClick={() => goTo("menu")}>Menú</GameButton>
+            {!finished && <GameButton main onClick={() => prepare(level + 1, hud.score)}>{t.next}</GameButton>}
+            <GameButton onClick={() => goTo("menu")}>{t.menu}</GameButton>
           </Ticket>
         )}
         {phase === "over" && (
-          <Ticket title="¡Sin plumas!">
+          <Ticket title={t.over}>
             <p className="text-2xl leading-6">
-              Doña Clueca te echó de su cocina<br />
-              Récord: {best}
+              {t.overDetail}<br />
+              {t.best(best)}
             </p>
-            <GameButton main onClick={() => prepare(level)}>Reintentar</GameButton>
-            <GameButton onClick={() => goTo("menu")}>Menú</GameButton>
+            <GameButton main onClick={() => prepare(level)}>{t.retry}</GameButton>
+            <GameButton onClick={() => goTo("menu")}>{t.menu}</GameButton>
           </Ticket>
         )}
         <button
           type="button"
-          aria-label={muted ? "Activar sonido" : "Silenciar"}
+          aria-label={muted ? t.unmute : t.mute}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => {
             toggleMuted();
@@ -414,7 +429,7 @@ export function Game() {
           {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
         </button>
       </div>
-      <Leaderboard game="sarten" score={(phase === "over" || finished) && hud.score > 0 ? hud.score : null} />
+      <Leaderboard game="sarten" lang={lang} score={(phase === "over" || finished) && hud.score > 0 ? hud.score : null} />
     </>
   );
 }
