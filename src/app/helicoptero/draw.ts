@@ -1,5 +1,6 @@
 import { GROUND, HELI_X, type World } from "./engine";
 import { drawExplosion, shakeY } from "./explosion";
+import { drawJungle, drawOverhang } from "./jungle";
 import type { Level } from "./levels";
 import { drawObstacle } from "./obstacles";
 import {
@@ -7,7 +8,6 @@ import {
   drawClouds,
   drawSky,
   drawSunAndMoon,
-  mix,
   PIXEL_SCALE,
   SCREEN_HEIGHT,
   SCREEN_WIDTH,
@@ -33,34 +33,6 @@ function drawSkyline(ctx: CanvasRenderingContext2D, sky: Sky, distance: number) 
     ctx.fillRect(x, GROUND_Y - height, SKYLINE_WIDTH - 3, height);
     ctx.fillStyle = sky.windows;
     for (let n = 0; n < 6; n++) ctx.fillRect(x + 4 + ((n * 11 + i * 5) % 20), GROUND_Y - height + 6 + n * 5, 2, 2);
-  }
-}
-
-/** Dos filas de pinos a lo lejos; la de atrás, más clara y más lenta. */
-function drawForest(ctx: CanvasRenderingContext2D, sky: Sky, distance: number) {
-  for (const { speed, base, spacing, tint } of [
-    { speed: 0.15, base: 62, spacing: 17, tint: 0.3 },
-    { speed: 0.3, base: 34, spacing: 23, tint: 0.65 },
-  ]) {
-    const scroll = Math.floor((distance * speed) / PIXEL_SCALE);
-    const color = mix(sky.skyline, COLORS.leafDark, tint);
-    ctx.fillStyle = color;
-    ctx.fillRect(0, GROUND_Y - base, SCREEN_WIDTH, base);
-    const first = Math.floor(scroll / spacing) - 1;
-    for (let i = first; i <= first + SCREEN_WIDTH / spacing + 3; i++) {
-      const middle = i * spacing - scroll;
-      const height = 30 + ((((i * 13) % 5) + 5) % 5) * 7;
-      ctx.fillStyle = color;
-      for (let row = 0; row < height; row++) {
-        const half = 1 + Math.floor(row / 6) + Math.floor((row % 8) / 3);
-        ctx.fillRect(middle - half, GROUND_Y - base - height + 14 + row, half * 2, 1);
-      }
-      // Luciérnagas de noche.
-      if (sky.stars > 0.6 && i % 2 === 0) {
-        ctx.fillStyle = sky.windows;
-        ctx.fillRect(middle + 6, GROUND_Y - base + ((((i * 7) % 20) + 20) % 20), 1, 1);
-      }
-    }
   }
 }
 
@@ -103,11 +75,12 @@ export function draw(
   const frame = Math.floor(time * 20);
   ctx.setTransform(1, 0, 0, 1, 0, world.crashed && !calm ? shakeY(crashAge) : 0);
 
+  const inJungle = level.id === "selva";
   const sky = skyAt(world.elapsed);
   drawSky(ctx, sky, frame);
   drawSunAndMoon(ctx, world.elapsed, frame);
   drawClouds(ctx, sky, world.distance);
-  if (level.id === "bosque") drawForest(ctx, sky, world.distance);
+  if (inJungle) drawJungle(ctx, sky, world.distance, frame);
   else drawSkyline(ctx, sky, world.distance);
   for (const { kind, x, center, gap, removed } of world.towers) {
     if (removed) continue;
@@ -116,8 +89,10 @@ export function draw(
     drawObstacle(ctx, kind, toScreen(x), top, top + BLEED, -1, frame);
     drawObstacle(ctx, kind, toScreen(x), bottom, GROUND_Y - bottom, 1, frame);
   }
-  if (level.id === "bosque") drawGrass(ctx, world.distance);
-  else drawGround(ctx, world.distance);
+  if (inJungle) {
+    drawGrass(ctx, world.distance);
+    drawOverhang(ctx, world.distance);
+  } else drawGround(ctx, world.distance);
 
   const x = toScreen(HELI_X);
   const y = toScreen(world.y);

@@ -7,8 +7,9 @@ export const GROUND = 530;
 export const HELI_X = 90;
 export const STEP = 1 / 120;
 
-const HALF_W = 20;
-const HALF_H = 11;
+export type Hitbox = { halfWidth: number; halfHeight: number };
+export const DEFAULT_HITBOX: Hitbox = { halfWidth: 20, halfHeight: 11 };
+
 const GRAVITY = 1300;
 const LIFT = -380;
 const MARGIN = 60;
@@ -17,6 +18,8 @@ export type Tower = { kind: Kind; x: number; center: number; gap: number; passed
 export type World = {
   /** Obstáculos que pueden salir en este nivel. */
   kinds: readonly Kind[];
+  /** Tamaño de la nave actual. */
+  hitbox: Hitbox;
   y: number;
   velocity: number;
   distance: number;
@@ -33,6 +36,7 @@ export type World = {
 
 export const createWorld = (kinds: readonly Kind[] = CITY_KINDS): World => ({
   kinds,
+  hitbox: DEFAULT_HITBOX,
   y: HEIGHT * 0.42,
   velocity: 0,
   distance: 0,
@@ -50,11 +54,11 @@ export function lift(world: World) {
 
 const HALF_TOWER = TOWER_WIDTH / 2;
 
-/** ¿Toca el helicóptero un obstáculo cuya punta sobrepasa en `depth`? */
-function hits(tower: Tower, depth: number) {
+/** ¿Toca la nave un obstáculo cuya punta sobrepasa en `depth`? */
+function hits(tower: Tower, depth: number, { halfWidth, halfHeight }: Hitbox) {
   const distance = Math.abs(tower.x + HALF_TOWER - HELI_X);
-  for (let d = Math.max(0, depth - HALF_H * 2); d < depth; d += 2) {
-    if (distance < halfWidthAt(tower.kind, d) + HALF_W) return true;
+  for (let d = Math.max(0, depth - halfHeight * 2); d < depth; d += 2) {
+    if (distance < halfWidthAt(tower.kind, d) + halfWidth) return true;
   }
   return false;
 }
@@ -103,7 +107,8 @@ function nextTower(world: World, random: () => number): Tower {
   const kinds = world.kinds.filter((kind) => !world.towers.some((tower) => tower.kind === kind));
   return {
     kind: kinds[Math.min(Math.floor(random() * kinds.length), kinds.length - 1)],
-    x: last ? last.x + spacing : WIDTH + 80,
+    // Las naves largas tardan más en salir de un hueco: se les da ese espacio de más.
+    x: last ? last.x + spacing + (world.hitbox.halfWidth - DEFAULT_HITBOX.halfWidth) * 2 : WIDTH + 80,
     center: clamp(center, min, max),
     gap,
     passed: false,
@@ -115,6 +120,7 @@ function nextTower(world: World, random: () => number): Tower {
 export function step(world: World, random: () => number = Math.random) {
   if (world.crashed) return;
 
+  const { halfWidth, halfHeight } = world.hitbox;
   const dx = difficulty(world.score).speed * STEP;
   world.distance += dx;
   world.elapsed += STEP;
@@ -122,8 +128,8 @@ export function step(world: World, random: () => number = Math.random) {
   world.clearFor = Math.max(0, world.clearFor - STEP);
   world.velocity += GRAVITY * STEP;
   world.y += world.velocity * STEP;
-  if (world.y < HALF_H) {
-    world.y = HALF_H;
+  if (world.y < halfHeight) {
+    world.y = halfHeight;
     world.velocity = 0;
   }
 
@@ -133,12 +139,14 @@ export function step(world: World, random: () => number = Math.random) {
 
   for (const tower of world.towers) {
     // Arriba y abajo son simétricos: basta con mirar cuánto se sale del hueco.
-    if (!tower.removed && hits(tower, Math.abs(world.y - tower.center) + HALF_H - tower.gap / 2)) world.crashed = true;
-    if (!tower.passed && tower.x + TOWER_WIDTH < HELI_X - HALF_W) {
+    // Los ya superados no cuentan: al cambiar a una nave más larga, la cola podría rozarlos.
+    const depth = Math.abs(world.y - tower.center) + halfHeight - tower.gap / 2;
+    if (!tower.removed && !tower.passed && hits(tower, depth, world.hitbox)) world.crashed = true;
+    if (!tower.passed && tower.x + TOWER_WIDTH < HELI_X - halfWidth) {
       tower.passed = true;
       world.score += 1;
       world.sinceScore = 0;
     }
   }
-  if (world.y > GROUND - HALF_H) world.crashed = true;
+  if (world.y > GROUND - halfHeight) world.crashed = true;
 }

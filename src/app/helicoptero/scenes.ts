@@ -1,3 +1,5 @@
+import { drawJungle, drawOverhang } from "./jungle";
+import type { Level } from "./levels";
 import { drawMoon, drawSky, DUSK, SCREEN_HEIGHT, SCREEN_WIDTH } from "./sky";
 import { COLORS } from "./sprites";
 import { drawVehicle, type Vehicle } from "./vehicles";
@@ -57,16 +59,58 @@ function drawWindsock(rect: Rect, frame: number) {
   });
 }
 
-/** Pantalla de inicio: la nave elegida espera en la pista del aeropuerto. */
-export function drawAirport(ctx: CanvasRenderingContext2D, ship: Vehicle, time: number) {
+/** Selva que se come el aeropuerto: enredaderas en la terminal y palmeras alrededor. */
+function drawOvergrowth(rect: Rect) {
+  for (let x = 0; x < 112; x += 5) {
+    const drop = 3 + ((x * 7) % 11);
+    rect(x, 121, 6, 4, x % 2 ? COLORS.leaf : COLORS.leafDark);
+    rect(x + 1, 125, 2, drop, COLORS.leafDark);
+    if (x % 3 === 0) rect(x + 1, 125 + drop, 3, 2, COLORS.leaf);
+  }
+  for (const [x, top] of [[122, 112], [171, 98]]) {
+    for (let y = top; y < APRON_Y; y++) {
+      rect(x - 2, y, 5, 1, COLORS.black);
+      rect(x - 1, y, 3, 1, y % 5 ? COLORS.bronze : COLORS.brown);
+    }
+    // Primero todo el borde y luego el verde, para que una hoja no tape a otra.
+    for (const outline of [true, false]) {
+      for (const side of [-1, 1]) {
+        for (const curve of [0.03, 0.12]) {
+          for (let i = 0; i < 15; i++) {
+            const y = Math.round(top - i * 0.6 + i * i * curve);
+            if (outline) rect(x + side * i - 1, y - 1, 3, 5, COLORS.black);
+            else rect(x + side * i, y, 1, 3, i % 3 ? COLORS.leaf : COLORS.leafLight);
+          }
+        }
+      }
+    }
+  }
+  for (let x = 0; x < SCREEN_WIDTH; x += 7) {
+    const height = 3 + ((x * 5) % 4);
+    rect(x, APRON_Y - height, 5, height, COLORS.leafDark);
+    rect(x + 1, APRON_Y - height + 1, 2, height - 1, COLORS.leaf);
+  }
+}
+
+/** Altura del centro de la nave para que se apoye en `floor`. */
+const parkedY = ({ rows, center }: Vehicle, floor: number) => floor - (rows.length - center.y);
+
+/** Pantalla de inicio: la nave elegida espera en la pista del aeropuerto, que cambia con el nivel. */
+export function drawAirport(ctx: CanvasRenderingContext2D, level: Level, ship: Vehicle, time: number) {
   const frame = Math.floor(time * 20);
   const rect = painter(ctx);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   drawSky(ctx, DUSK, frame);
   drawMoon(ctx, 38, 48);
+  const inJungle = level.id === "selva";
+  if (inJungle) drawJungle(ctx, DUSK, 0, frame, 20);
   drawTerminal(rect);
   drawControlTower(rect, frame);
   drawWindsock(rect, frame);
+  if (inJungle) {
+    drawOvergrowth(rect);
+    drawOverhang(ctx, 0);
+  }
 
   rect(0, APRON_Y, SCREEN_WIDTH, SCREEN_HEIGHT - APRON_Y, COLORS.slateDark);
   rect(0, APRON_Y, SCREEN_WIDTH, 1, COLORS.black);
@@ -78,7 +122,7 @@ export function drawAirport(ctx: CanvasRenderingContext2D, ship: Vehicle, time: 
     const on = Math.floor(frame / 3) % 9 === i;
     rect(8 + i * 20, APRON_Y + 23, 2, 2, on ? COLORS.white : COLORS.glass);
   }
-  drawVehicle(ctx, ship, 74, APRON_Y + 9, 0, frame, false);
+  drawVehicle(ctx, ship, 74, parkedY(ship, APRON_Y + 16), 0, frame, false);
 }
 
 const FLOOR_Y = 212;
@@ -133,5 +177,5 @@ export function drawHangar(ctx: CanvasRenderingContext2D, ship: Vehicle, time: n
   rect(155, 231, 12, 1, COLORS.black);
   rect(155, 237, 12, 1, COLORS.black);
 
-  drawVehicle(ctx, ship, 90, 233, 0, frame, false);
+  drawVehicle(ctx, ship, 90, parkedY(ship, 240), 0, frame, false);
 }

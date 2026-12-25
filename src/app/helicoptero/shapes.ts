@@ -11,10 +11,10 @@ export const CITY_KINDS = [
   "burj",
   "petronas",
 ] as const;
-/** Árboles gigantes del nivel Bosque. */
-export const FOREST_KINDS = ["sequoia", "pine", "oak", "birch", "baobab"] as const;
-export type ForestKind = (typeof FOREST_KINDS)[number];
-export type Kind = (typeof CITY_KINDS)[number] | ForestKind;
+/** Árboles gigantes del nivel Selva. */
+export const JUNGLE_KINDS = ["ceiba", "mahogany", "banyan", "palm", "bamboo"] as const;
+export type JungleKind = (typeof JUNGLE_KINDS)[number];
+export type Kind = (typeof CITY_KINDS)[number] | JungleKind;
 
 const steps = (row: number, from: number, every: number) => Math.floor(Math.max(0, row - from) / every);
 
@@ -42,30 +42,25 @@ export const halfWidth: Record<Kind, (row: number) => number> = {
   burj: (row) => (row < 14 ? 1 : Math.min(14, 3 + steps(row, 14, 17) * 2)),
   // Dos torres: se mide hasta el borde exterior. Por el medio no cabe el helicóptero.
   petronas: (row) => (row < 9 ? 9 : row < 14 ? 10 : row < 22 ? 12 : 13),
-  // Copa estrecha y alta sobre un tronco enorme.
-  sequoia: (row) => {
-    if (row < 72) return Math.min(12, 3 + steps(row, 0, 8)) + (row % 8 > 4 ? 2 : 0);
-    return Math.min(12, 8 + steps(row, 72, 30));
+  // Copa ancha como un paraguas y tronco que se ensancha hacia las raíces.
+  ceiba: (row) => {
+    if (row < 28) return row < 2 ? 7 : row < 5 ? 11 : row < 23 ? [14, 14, 13, 13, 14][row % 5] : 10;
+    return Math.min(12, 5 + steps(row, 28, 14));
   },
-  // Faldas de ramas, cada una más ancha.
-  pine: (row) => (row < 96 ? Math.min(9, 2 + steps(row, 0, 16) * 2) + Math.floor(((row % 16) * 6) / 16) : 5),
-  oak: (row) => {
-    if (row < 9) return row < 2 ? 6 : row < 5 ? 10 : 12;
-    // Bordes con bultos, como una copa frondosa.
-    if (row < 44) return [14, 14, 14, 13, 12, 12, 13, 14][row % 8];
-    if (row < 52) return row < 48 ? 11 : 8;
-    return Math.min(9, 6 + steps(row, 52, 45));
+  // Tres pisos de copas.
+  mahogany: (row) => {
+    if (row < 18) return row < 2 ? 5 : row < 5 ? 8 : row < 15 ? 11 : 8;
+    if (row >= 25 && row < 47) return row < 28 || row > 43 ? 11 : 14;
+    if (row >= 54 && row < 70) return row < 57 || row > 66 ? 9 : 12;
+    return 5;
   },
-  birch: (row) => {
-    if (row < 10) return row < 2 ? 3 : row < 5 ? 6 : 8;
-    if (row < 44) return [10, 11, 11, 10, 9, 9][row % 6];
-    return row < 50 ? 8 : row < 56 ? 5 : 4;
+  // Copa espesa y una cortina de raíces que cuelgan.
+  banyan: (row) => {
+    if (row < 40) return row < 2 ? 6 : row < 5 ? 10 : row < 36 ? [14, 14, 14, 13, 12, 13][row % 6] : 12;
+    return 10;
   },
-  // Copa plana y tronco en forma de botella.
-  baobab: (row) => {
-    if (row < 20) return row < 2 ? 8 : row < 5 ? 12 : row < 16 ? 14 : 11;
-    return Math.min(12, 7 + steps(row, 20, 8));
-  },
+  palm: (row) => (row < 2 ? 4 : row < 4 ? 9 : row < 7 ? 13 : row < 14 ? 14 : row < 18 ? 12 : row < 22 ? 9 : 4),
+  bamboo: (row) => (row < 4 ? 4 : row < 8 ? 8 : 12),
 };
 
 /** Igual que `halfWidth`, en unidades del motor (1 píxel = 2 unidades). */

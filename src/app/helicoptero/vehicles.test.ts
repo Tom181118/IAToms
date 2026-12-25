@@ -5,7 +5,7 @@ import { vehicleAt } from "./vehicles";
 
 const names = {
   ciudad: ["Helicóptero", "Autogyro", "Cessna", "Jet privado", "F-22"],
-  bosque: ["UH-79", "Cessna", "Grand Caravan EX", "B-29", "C-17"],
+  selva: ["UH-79", "Cessna", "Grand Caravan EX", "B-29", "C-17"],
 };
 
 test.each(levels)("$name: las naves salen en orden, cada una más rápida, y la primera es gratis", ({ id, fleet }) => {

@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
-import { createWorld, difficulty, GROUND, HELI_X, lift, step } from "./engine";
-import { CITY_KINDS, FOREST_KINDS, halfWidth, type Kind, TOWER_WIDTH } from "./shapes";
+import { createWorld, DEFAULT_HITBOX, difficulty, GROUND, HELI_X, lift, step } from "./engine";
+import { levels } from "./levels";
+import { CITY_KINDS, JUNGLE_KINDS, halfWidth, type Kind, TOWER_WIDTH } from "./shapes";
+import { vehicleAt } from "./vehicles";
 
 /** Aleatorio con semilla para que las partidas se repitan igual. */
 function seeded(seed: number) {
@@ -35,19 +37,34 @@ test("subir sin parar acaba chocando con un obstáculo", () => {
   expect(world.crashed).toBe(true);
 });
 
-test.each([
-  ...[1, 42, 999, 123456].map((seed) => ["ciudad", seed, CITY_KINDS] as const),
-  ...[1, 42, 999, 123456].map((seed) => ["bosque", seed, FOREST_KINDS] as const),
-])("se puede jugar: un piloto automático pasa 200 obstáculos (%s, semilla %i)", (_, seed, kinds) => {
-  const random = seeded(seed);
-  const world = createWorld(kinds);
-  for (let i = 0; i < 60_000 && world.score < 200 && !world.crashed; i++) {
-    const next = world.towers.find((t) => t.x + TOWER_WIDTH > HELI_X - 20);
-    if (next && world.y > next.center + 25 && world.velocity > -100) lift(world);
-    if (!next && world.y > 280) lift(world);
-    step(world, random);
-  }
-  expect(world.score).toBe(200);
+const seeds = [1, 42, 999, 123456, 77, 2024];
+test.each(levels.flatMap((level) => seeds.map((seed) => ({ ...level, seed }))))(
+  "se puede jugar: un piloto automático pasa 200 obstáculos con todas las naves ($name, semilla $seed)",
+  ({ kinds, fleet, seed }) => {
+    const random = seeded(seed);
+    const world = createWorld(kinds);
+    for (let i = 0; i < 80_000 && world.score < 200 && !world.crashed; i++) {
+      world.hitbox = vehicleAt(fleet, world.score).hitbox ?? DEFAULT_HITBOX;
+      const next = world.towers.find((t) => !t.passed);
+      if (next && world.y > next.center + 25 && world.velocity > -100) lift(world);
+      if (!next && world.y > 280) lift(world);
+      step(world, random);
+    }
+    expect(world.score).toBe(200);
+  },
+);
+
+test("una nave más grande choca donde la pequeña pasa", () => {
+  const crash = (hitbox = DEFAULT_HITBOX) => {
+    const world = createWorld();
+    world.hitbox = hitbox;
+    world.y = 300;
+    world.towers = [{ kind: "building", x: HELI_X, center: 300, gap: 30, passed: false, removed: false }];
+    step(world);
+    return world.crashed;
+  };
+  expect(crash()).toBe(false);
+  expect(crash({ halfWidth: 43, halfHeight: 17 })).toBe(true);
 });
 
 test("la velocidad sube y los huecos se estrechan durante toda la partida", () => {
@@ -57,7 +74,7 @@ test("la velocidad sube y los huecos se estrechan durante toda la partida", () =
   }
 });
 
-test.each([[CITY_KINDS], [FOREST_KINDS]])("salen todos los obstáculos del nivel y nunca dos iguales seguidos", (levelKinds) => {
+test.each([[CITY_KINDS], [JUNGLE_KINDS]])("salen todos los obstáculos del nivel y nunca dos iguales seguidos", (levelKinds) => {
   const random = seeded(5);
   const world = createWorld(levelKinds);
   const kinds: Kind[] = [];
@@ -92,7 +109,7 @@ test.each<[Kind, boolean]>([
 });
 
 test("ninguna silueta se sale del ancho del obstáculo", () => {
-  for (const kind of [...CITY_KINDS, ...FOREST_KINDS]) {
+  for (const kind of [...CITY_KINDS, ...JUNGLE_KINDS]) {
     for (let row = 0; row < 280; row++) {
       expect(halfWidth[kind](row)).toBeGreaterThan(0);
       expect(halfWidth[kind](row)).toBeLessThanOrEqual(TOWER_WIDTH / 4);

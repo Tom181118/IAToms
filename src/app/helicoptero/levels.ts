@@ -1,9 +1,9 @@
-import { forestFleet } from "./forest-fleet";
-import { CITY_KINDS, FOREST_KINDS, type Kind } from "./shapes";
+import { jungleFleet } from "./jungle-fleet";
+import { CITY_KINDS, JUNGLE_KINDS, type Kind } from "./shapes";
 import { type Vehicle, vehicles } from "./vehicles";
 
 export type Level = {
-  id: "ciudad" | "bosque";
+  id: "ciudad" | "selva";
   name: string;
   /** Naves, de la primera a la última. La primera es gratis. */
   fleet: Vehicle[];
@@ -13,7 +13,7 @@ export type Level = {
 
 export const levels: Level[] = [
   { id: "ciudad", name: "Ciudad", fleet: vehicles, kinds: CITY_KINDS },
-  { id: "bosque", name: "Bosque", fleet: forestFleet, kinds: FOREST_KINDS },
+  { id: "selva", name: "Selva", fleet: jungleFleet, kinds: JUNGLE_KINDS },
 ];
 
 const LEVEL_KEY = "helicoptero:level";

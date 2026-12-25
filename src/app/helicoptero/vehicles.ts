@@ -1,3 +1,4 @@
+import type { Hitbox } from "./engine";
 import { COLORS } from "./sprites";
 
 const KEY: Record<string, string> = {
@@ -28,8 +29,10 @@ export type Vehicle = {
   price: number;
   /** Un carácter por píxel; el punto es transparente. Siempre mirando a la derecha. */
   rows: string[];
-  /** Píxel del dibujo que cae en el centro de la zona de choque (20 × 11). */
+  /** Píxel del dibujo que cae en el centro de la zona de choque. */
   center: Point;
+  /** Solo si no es la normal. */
+  hitbox?: Hitbox;
   /** Piezas que se mueven, relativas al centro. */
   rotor?: Point;
   propellers?: (Point & { reach?: number })[];

@@ -37,13 +37,16 @@ export function MenuScreen({ onPlay, onShop, onLevels }: { onPlay: () => void; o
 
 function ShipIcon({ ship }: { ship: Vehicle }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  // Las naves grandes necesitan más lienzo; en pantalla todas ocupan lo mismo.
+  const width = Math.max(44, ship.rows.reduce((max, row) => Math.max(max, row.length), 0) + 4);
+  const height = Math.round(width / 2);
   useEffect(() => {
     const ctx = ref.current?.getContext("2d");
     if (!ctx) return;
-    ctx.clearRect(0, 0, 44, 22);
-    drawVehicle(ctx, ship, 24, 11, 0, 0, false);
-  }, [ship]);
-  return <canvas ref={ref} width={44} height={22} className="w-16 shrink-0 [image-rendering:pixelated]" aria-hidden="true" />;
+    ctx.clearRect(0, 0, width, height);
+    drawVehicle(ctx, ship, ship.hitbox ? ship.center.x + 2 : 24, Math.round(height / 2), 0, 0, false);
+  }, [ship, width, height]);
+  return <canvas ref={ref} width={width} height={height} className="w-16 shrink-0 [image-rendering:pixelated]" aria-hidden="true" />;
 }
 
 function Price({ coins }: { coins: number }) {

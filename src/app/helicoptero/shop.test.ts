@@ -11,7 +11,7 @@ function fakeStorage() {
     setItem: (key: string, value: string) => void data.set(key, value),
   } as unknown as Storage;
 }
-const [city, forest] = levels;
+const [city, jungle] = levels;
 const [helicopter, autogyro, cessna, , f22] = vehicles;
 
 test("se empieza solo con el helicóptero", () => {
@@ -56,12 +56,12 @@ test("la nave elegida se mantiene hasta que toca una mejor", () => {
 
 test("cada nivel guarda sus propias naves", () => {
   const storage = fakeStorage();
-  const [uh79, , caravan] = forest.fleet;
+  const [uh79, , caravan] = jungle.fleet;
   addCoins(storage, cessna.price + caravan.price);
-  expect(readGarage(storage, forest).selected).toBe(uh79);
+  expect(readGarage(storage, jungle).selected).toBe(uh79);
   takeShip(storage, city, cessna);
-  takeShip(storage, forest, caravan);
-  spendShip(storage, forest);
-  expect(readGarage(storage, forest)).toMatchObject({ owned: [uh79], selected: uh79 });
+  takeShip(storage, jungle, caravan);
+  spendShip(storage, jungle);
+  expect(readGarage(storage, jungle)).toMatchObject({ owned: [uh79], selected: uh79 });
   expect(readGarage(storage, city)).toMatchObject({ owned: [helicopter, cessna], selected: cessna });
 });

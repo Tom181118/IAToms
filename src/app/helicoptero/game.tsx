@@ -7,7 +7,7 @@ import { Leaderboard } from "@/shared/games/leaderboard";
 import { CoinIcon } from "./coin-icon";
 import { addCoins, coinsFor } from "./coins";
 import { draw } from "./draw";
-import { clearTowers, createWorld, lift, revive, STEP, step } from "./engine";
+import { clearTowers, createWorld, DEFAULT_HITBOX, lift, revive, STEP, step } from "./engine";
 import { EXPLOSION_SECONDS } from "./explosion";
 import { type Level, levels, readLevel, saveLevel } from "./levels";
 import { LevelsScreen, MenuScreen, PixelButton, ShopScreen } from "./menu";
@@ -198,6 +198,7 @@ export function Game() {
         pending -= STEP;
         if (phaseRef.current !== "playing") continue;
         const before = world.score;
+        world.hitbox = shipFor(levelRef.current.fleet, before, shipRef.current).hitbox ?? DEFAULT_HITBOX;
         step(world);
         const earned = (coinsFor(world.score) - coinsFor(before)) * (doubleRef.current ? 2 : 1);
         if (earned > 0) {
@@ -226,7 +227,7 @@ export function Game() {
       }
 
       if (phaseRef.current === "shop") drawHangar(ctx!, shipRef.current, now / 1000);
-      else if (phaseRef.current === "menu" || phaseRef.current === "levels") drawAirport(ctx!, shipRef.current, now / 1000);
+      else if (phaseRef.current === "menu" || phaseRef.current === "levels") drawAirport(ctx!, levelRef.current, shipRef.current, now / 1000);
       else draw(ctx!, world, levelRef.current, shipRef.current, now / 1000, crashAge, calm);
       frame = requestAnimationFrame(loop);
     }
