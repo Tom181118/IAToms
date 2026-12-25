@@ -12,8 +12,20 @@ async function request(url: string, init?: RequestInit): Promise<ScoresResponse>
   return res.json();
 }
 
-/** Ranking reutilizable. Pasa `score` al terminar la partida, o `null` si no hay nada que guardar. */
-export function Leaderboard({ game, score }: { game: GameId; score: number | null }) {
+const TEXTS = {
+  es: {
+    title: "Ranking", name: "Tu nombre", save: "Guardar", saveError: "No se pudo guardar. Inténtalo de nuevo.",
+    loadError: "No se pudo cargar el ranking.", empty: "Aún no hay puntajes.", temporary: "Ranking temporal: falta conectar la base de datos.",
+  },
+  en: {
+    title: "Leaderboard", name: "Your name", save: "Save", saveError: "Couldn't save. Please try again.",
+    loadError: "Couldn't load the leaderboard.", empty: "No scores yet.", temporary: "Temporary leaderboard: the database isn't connected yet.",
+  },
+};
+
+/** Ranking reutilizable. Pasa `score` al terminar la partida, o `null` si no hay nada que guardar. `me` resalta la fila de ese nombre. */
+export function Leaderboard({ game, score, me, lang = "es" }: { game: GameId; score: number | null; me?: string; lang?: keyof typeof TEXTS }) {
+  const t = TEXTS[lang];
   const url = `/api/games/${game}/scores`;
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
@@ -39,8 +51,8 @@ export function Leaderboard({ game, score }: { game: GameId; score: number | nul
   });
 
   return (
-    <section className="grid gap-3">
-      <h2 className="text-lg font-medium">Ranking</h2>
+    <section lang={lang} className="grid gap-3">
+      <h2 className="text-lg font-medium">{t.title}</h2>
       {score !== null && !saved && (
         <form
           className="flex gap-2"
@@ -49,23 +61,23 @@ export function Leaderboard({ game, score }: { game: GameId; score: number | nul
             if (name.trim()) save.mutate({ name: name.trim(), score });
           }}
         >
-          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={20} placeholder="Tu nombre" aria-label="Tu nombre" />
-          <Button type="submit" disabled={save.isPending}>Guardar</Button>
+          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={20} placeholder={t.name} aria-label={t.name} />
+          <Button type="submit" disabled={save.isPending}>{t.save}</Button>
         </form>
       )}
-      {save.isError && <p role="alert">No se pudo guardar. Inténtalo de nuevo.</p>}
-      {ranking.isError && <p role="alert">No se pudo cargar el ranking.</p>}
-      {ranking.data?.scores.length === 0 && <p className="text-muted">Aún no hay puntajes.</p>}
+      {save.isError && <p role="alert">{t.saveError}</p>}
+      {ranking.isError && <p role="alert">{t.loadError}</p>}
+      {ranking.data?.scores.length === 0 && <p className="text-muted">{t.empty}</p>}
       <ol className="grid gap-1">
         {ranking.data?.scores.map((entry, i) => (
-          <li key={entry.name} className="flex justify-between gap-3 rounded-lg bg-panel px-4 py-2">
+          <li key={entry.name} aria-current={entry.name === me || undefined} className="flex justify-between gap-3 rounded-lg bg-panel px-4 py-2 aria-[current]:bg-accent aria-[current]:text-bg">
             <span className="min-w-0 break-words">{i + 1}. {entry.name}</span>
             <span className="tabular-nums">{entry.score}</span>
           </li>
         ))}
       </ol>
       {ranking.data?.persistent === false && (
-        <p className="text-sm text-muted">Ranking temporal: falta conectar la base de datos.</p>
+        <p className="text-sm text-muted">{t.temporary}</p>
       )}
     </section>
   );

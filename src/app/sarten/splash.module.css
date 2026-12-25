@@ -1,0 +1,55 @@
+/* Huevo que se tambalea, se parte y deja ver la yema. */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  background: #8cd4f0 repeating-conic-gradient(#fcfcfc 0 25%, #8cd4f0 0 50%) 50% 50% / 96px 96px;
+  transition: opacity 0.3s;
+}
+.leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+.egg {
+  position: relative;
+  width: 120px;
+  height: 150px;
+  animation: wobble 0.8s steps(6) both;
+}
+.top,
+.bottom {
+  position: absolute;
+  inset: 0;
+}
+.top {
+  clip-path: polygon(0 0, 100% 0, 100% 52%, 84% 44%, 68% 56%, 50% 44%, 32% 56%, 16% 44%, 0 52%);
+  animation: lift 0.45s 0.8s steps(6) both;
+}
+.bottom {
+  clip-path: polygon(0 52%, 16% 44%, 32% 56%, 50% 44%, 68% 56%, 84% 44%, 100% 52%, 100% 100%, 0 100%);
+}
+.yolk {
+  position: absolute;
+  top: 34%;
+  left: 27%;
+  width: 46%;
+  height: 38%;
+  animation: rise 0.45s 0.85s steps(6) both;
+}
+@keyframes wobble {
+  0%, 100% { transform: rotate(0); }
+  20%, 60% { transform: rotate(-10deg); }
+  40%, 80% { transform: rotate(10deg); }
+}
+@keyframes lift {
+  to { transform: translate(18px, -62px) rotate(24deg); }
+}
+@keyframes rise {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: translateY(-6px); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .egg, .top, .yolk { animation: none; }
+}
