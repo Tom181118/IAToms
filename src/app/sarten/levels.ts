@@ -34,6 +34,25 @@ export function levelConfig(level: number): Level {
   };
 }
 
+/** Huevos servidos con los que el modo infinito estrena la segunda, tercera y cuarta sartén. */
+const ENDLESS_PANS = [5, 15, 30];
+const ENDLESS_RECIPES: Record<Recipe["id"], number> = { frito: 0, revuelto: 3, tortilla: 10 };
+
+/** Modo infinito: no hay meta y la dificultad sube con cada huevo servido, sin dejar de acelerar. */
+export function endlessConfig(served: number): Level {
+  const progress = Math.min(1, served / 60);
+  const hardest = levelConfig(1 + progress * (LAST_LEVEL - 1));
+  return {
+    pans: 1 + ENDLESS_PANS.filter((eggs) => served >= eggs).length,
+    goal: Number.POSITIVE_INFINITY,
+    seconds: 1.6 + 5.9 * 0.5 ** (served / 45),
+    recipes: recipes.filter((recipe) => served >= ENDLESS_RECIPES[recipe.id]),
+    flamesChange: served >= 20,
+    good: hardest.good,
+    perfect: hardest.perfect,
+  };
+}
+
 export type News = { kind: "recipe"; recipe: Recipe } | { kind: "pans"; pans: number } | { kind: "flames" };
 
 /** Lo que estrena un nivel, para anunciarlo antes de empezar. */
@@ -43,6 +62,15 @@ export function newsFor(level: number): News | null {
   if (recipe) return { kind: "recipe", recipe };
   if ((level - 1) % LEVELS_PER_PAN === 0) return { kind: "pans", pans: levelConfig(level).pans };
   return level === 4 ? { kind: "flames" } : null;
+}
+
+/** Lo que estrena el modo infinito al llegar a tantos huevos servidos. */
+export function endlessNews(served: number): News | null {
+  const before = endlessConfig(served - 1);
+  const now = endlessConfig(served);
+  if (now.pans > before.pans) return { kind: "pans", pans: now.pans };
+  if (now.recipes.length > before.recipes.length) return { kind: "recipe", recipe: now.recipes[now.recipes.length - 1] };
+  return now.flamesChange && !before.flamesChange ? { kind: "flames" } : null;
 }
 
 const UNLOCKED_KEY = "sarten:nivel";

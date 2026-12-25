@@ -4,6 +4,7 @@ import { z } from "zod";
 export const games = {
   helicoptero: { maxScore: 2000 },
   sarten: { maxScore: 5000 },
+  "sarten-infinito": { maxScore: 100_000 },
   /** No es un juego: sirve para comprobar en producción que se guarda, sin tocar los rankings reales. */
   prueba: { maxScore: 100 },
 } as const;

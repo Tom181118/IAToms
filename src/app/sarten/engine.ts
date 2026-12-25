@@ -1,7 +1,7 @@
 import { COINS_PER_EGG } from "./coins";
 import { type Cookware, cookwares } from "./cookware";
 import type { Recipe } from "./eggs";
-import { type Level, levelConfig } from "./levels";
+import { endlessConfig, endlessNews, type Level, levelConfig, type News } from "./levels";
 
 /** Reglas del juego, sin dibujo ni navegador. Tiempos en segundos; la cocción va de 0 (crudo) a 1 (quemado). */
 export const STEP = 1 / 120;
@@ -11,6 +11,8 @@ export const ACTION_SECONDS = 0.8;
 export const LEAVE_SECONDS = 0.65;
 /** Las sartenes no empiezan todas a la vez. */
 const STAGGER_SECONDS = 1.3;
+/** Lo que dura en pantalla cada novedad del modo infinito. */
+const NEWS_SECONDS = 3;
 
 const FLAME_SPEED = { 1: 0.75, 2: 1, 3: 1.3 } as const;
 export type Flame = keyof typeof FLAME_SPEED;
@@ -35,6 +37,13 @@ export type Pan = {
 
 export type World = {
   level: number;
+  /** Modo infinito: se juega hasta quedarse sin plumas. */
+  endless: boolean;
+  /** Novedad del modo infinito que se está anunciando. */
+  news: News | null;
+  newsFor: number;
+  /** Ya se usó una pluma extra en esta partida. */
+  revived: boolean;
   config: Level;
   cookware: Cookware;
   pans: Pan[];
@@ -72,6 +81,10 @@ export function createWorld(level = 1, score = 0, cookware = cookwares[0], rando
   const config = levelConfig(level);
   return {
     level,
+    endless: false,
+    news: null,
+    newsFor: 0,
+    revived: false,
     config,
     cookware,
     pans: createPans(config, random),
@@ -86,9 +99,17 @@ export function createWorld(level = 1, score = 0, cookware = cookwares[0], rando
   };
 }
 
+export function createEndlessWorld(cookware = cookwares[0], random: () => number = Math.random): World {
+  return { ...createWorld(1, 0, cookware, random), endless: true, config: endlessConfig(0) };
+}
+
+/** En el modo infinito, una sola pluma extra por partida: el ranking no se compra. */
+export const canRevive = (world: World) => world.status === "lost" && !(world.endless && world.revived);
+
 /** Sigue el nivel tras quedarse sin plumas: una pluma, lo ya servido y huevos nuevos. */
 export function revive(world: World, random: () => number = Math.random) {
   world.lives = 1;
+  world.revived = true;
   world.status = "playing";
   world.pans = createPans(world.config, random);
 }
@@ -137,6 +158,14 @@ function resolve(world: World, pan: Pan, verdict: Verdict) {
     world.coins += COINS_PER_EGG * (world.seasoned > 0 ? 2 : 1);
     world.seasoned = Math.max(0, world.seasoned - 1);
     enter(pan, "leaving");
+    if (world.endless) {
+      world.config = endlessConfig(world.served);
+      const news = endlessNews(world.served);
+      if (news) {
+        world.news = news;
+        world.newsFor = NEWS_SECONDS;
+      }
+    }
   }
 }
 
@@ -202,6 +231,8 @@ function stepPan(world: World, pan: Pan, random: () => number): StepEvent | null
     pan.cooked = 0;
     pan.verdict = null;
     enter(pan, "entering");
+    // Una sartén más cambia la estufa entera: se empieza con huevos nuevos en todas.
+    if (world.config.pans > world.pans.length) world.pans = createPans(world.config, random);
   }
   return null;
 }
@@ -209,8 +240,10 @@ function stepPan(world: World, pan: Pan, random: () => number): StepEvent | null
 /** Avanza la partida `STEP` segundos y devuelve lo que pasó, para los sonidos. */
 export function step(world: World, random: () => number = Math.random): StepEvent[] {
   const events: StepEvent[] = [];
-  for (const pan of world.pans) {
-    if (world.status !== "playing") break;
+  world.newsFor = Math.max(0, world.newsFor - STEP);
+  const { pans } = world;
+  for (const pan of pans) {
+    if (world.status !== "playing" || world.pans !== pans) break;
     const event = stepPan(world, pan, random);
     if (event) events.push(event);
   }

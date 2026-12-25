@@ -34,34 +34,44 @@ function drawWall(ctx: Ctx, margin: Margin) {
   });
 }
 
-function drawWindow(ctx: Ctx, x: number, time: number) {
+const DAY = { sky: "#8cd4f0", middle: "#b4e4f8", low: "#fce8c0", glow: "#fcf0a8", sun: "#f8c84c", cloud: "#fcfcfc", far: "#88c070", near: "#58a050" };
+const NIGHT: typeof DAY = { sky: "#283070", middle: "#384890", low: "#6860b0", glow: "#7880c8", sun: "#fcfcfc", cloud: "#5868a8", far: "#386068", near: "#284850" };
+
+function drawWindow(ctx: Ctx, x: number, time: number, night: boolean) {
+  const light = night ? NIGHT : DAY;
   const y = 50;
   const w = 88;
   const h = 62;
   rect(ctx, INK, x - 4, y - 4, w + 8, h + 8);
   rect(ctx, PAPER, x - 3, y - 3, w + 6, h + 6);
-  // Cielo de la mañana
-  rect(ctx, "#8cd4f0", x, y, w, h);
-  rect(ctx, "#b4e4f8", x, y + 18, w, h - 18);
-  rect(ctx, "#fce8c0", x, y + 34, w, h - 34);
+  rect(ctx, light.sky, x, y, w, h);
+  rect(ctx, light.middle, x, y + 18, w, h - 18);
+  rect(ctx, light.low, x, y + 34, w, h - 34);
   const glow = Math.floor(time * 2) % 2;
   ctx.save();
   ctx.beginPath();
   ctx.rect(x, y, w, h);
   ctx.clip();
-  disc(ctx, "#fcf0a8", x + 62, y + 30, 14 + glow);
-  disc(ctx, "#f8c84c", x + 62, y + 30, 10);
+  if (night) {
+    for (const [dx, dy] of [[22, 24], [30, 7], [38, 18], [50, 9], [72, 6], [66, 14], [27, 36]]) {
+      rect(ctx, "#fcfcfc", x + dx, y + dy, (dx + glow) % 3 ? 1 : 2, 1);
+    }
+  }
+  disc(ctx, light.glow, x + 62, y + 30, 14 + glow);
+  disc(ctx, light.sun, x + 62, y + 30, 10);
+  // De noche, la luna menguante
+  if (night) disc(ctx, light.glow, x + 58, y + 27, 8);
   for (const [start, cy, speed] of [[10, y + 10, 2.2], [58, y + 5, 1.4]]) {
     const cx = x - 26 + ((start + time * speed) % (w + 30));
-    rect(ctx, "#fcfcfc", cx, cy + 3, 22, 4);
-    rect(ctx, "#fcfcfc", cx + 4, cy, 12, 3);
+    rect(ctx, light.cloud, cx, cy + 3, 22, 4);
+    rect(ctx, light.cloud, cx + 4, cy, 12, 3);
   }
   // Colinas
   for (let i = 0; i < w; i++) {
     const far = Math.round(8 + Math.sin(i * 0.07 + 1) * 5);
     const near = Math.round(5 + Math.sin(i * 0.1 + 4) * 4);
-    rect(ctx, "#88c070", x + i, y + h - far - 6, 1, far + 6);
-    rect(ctx, "#58a050", x + i, y + h - near - 2, 1, near + 2);
+    rect(ctx, light.far, x + i, y + h - far - 6, 1, far + 6);
+    rect(ctx, light.near, x + i, y + h - near - 2, 1, near + 2);
   }
   ctx.restore();
   rect(ctx, PAPER, x + w / 2 - 1, y, 3, h);
@@ -183,10 +193,16 @@ function drawPlate(ctx: Ctx, x: number) {
   rect(ctx, "#fff8e4", x - 3, y - 9, 2, 1);
 }
 
-export function drawBreakfast(ctx: Ctx, margin: Margin, time: number) {
-  ctx.setTransform(1, 0, 0, 1, margin.x, margin.y);
+/** El desayunador, de día o de noche. `shift` son los píxeles que está corrido al pasar de un modo a otro. */
+export function drawBreakfast(ctx: Ctx, margin: Margin, time: number, night: boolean, shift: number) {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, margin.x + shift, margin.y);
+  const screen = [-margin.x, -margin.y, SCREEN_WIDTH + margin.x * 2, SCREEN_HEIGHT + margin.y * 2] as const;
+  ctx.beginPath();
+  ctx.rect(...screen);
+  ctx.clip();
   drawWall(ctx, margin);
-  for (const x of repeat(76, WINDOW_GAP, 88, margin)) drawWindow(ctx, x, time);
+  for (const x of repeat(76, WINDOW_GAP, 88, margin)) drawWindow(ctx, x, time, night);
   const cheerful = Math.floor(time / 2.4) % 3 === 1;
   drawHen(ctx, 38, 96, cheerful ? "happy" : "calm", 1, time);
   drawBar(ctx, margin);
@@ -196,6 +212,12 @@ export function drawBreakfast(ctx: Ctx, margin: Margin, time: number) {
   drawJuice(ctx, 161);
   drawFloor(ctx, margin);
   for (const x of repeat(22, STOOL_GAP, 14, margin)) drawStool(ctx, x);
+  if (night) {
+    ctx.globalCompositeOperation = "multiply";
+    rect(ctx, "#b0a4dc", ...screen);
+    ctx.globalCompositeOperation = "source-over";
+  }
   drawPaper(ctx, 52, 0, 86, 41);
   drawPin(ctx, 95);
+  ctx.restore();
 }
