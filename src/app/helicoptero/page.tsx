@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { AppShell } from "@/shared/ui/app-shell";
-import { Tasks } from "./tasks";
+import { Game } from "./game";
 
-export const metadata: Metadata = { title: "Tareas" };
+export const metadata: Metadata = { title: "Helicóptero" };
 
 export default function Page() {
   return (
-    <AppShell title="Tareas">
-      <Tasks />
+    <AppShell title="Helicóptero">
+      <Game />
     </AppShell>
   );
 }

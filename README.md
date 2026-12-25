@@ -3,11 +3,10 @@
 Varias apps y juegos en un solo proyecto Next.js, con un solo enlace de Vercel. Cada app vive en su ruta.
 
 ```
-src/app/app1/      -> /app1  (Tareas)
-src/app/app2/      -> /app2  (Reflejos, juego con ranking)
-src/app/api/       -> backend
-src/server/        -> código que solo corre en el servidor
-src/shared/        -> componentes y utilidades comunes
+src/app/helicoptero/  -> /helicoptero  (juego con ranking)
+src/app/api/          -> backend
+src/server/           -> código que solo corre en el servidor
+src/shared/           -> componentes y utilidades comunes
 ```
 
 ## Uso
