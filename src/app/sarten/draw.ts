@@ -1,15 +1,23 @@
 import { type Recipe, recipes, TONES, toneOf } from "./eggs";
-import { ACTION_SECONDS, ENTER_SECONDS, type Flame, isFailure, judge, LEAVE_SECONDS, type Pan, type World } from "./engine";
+import { ACTION_SECONDS, ENTER_SECONDS, type Flame, isFailure, judge, LEAVE_SECONDS, LIVES, mostCooked, type Pan, type World } from "./engine";
+import { drawFeather, drawHen, type Mood } from "./hen";
 import type { Level } from "./levels";
 
 /** La cocina vista desde arriba. */
 export const SCREEN_WIDTH = 180;
 export const SCREEN_HEIGHT = 280;
 
+/** Contorno cálido en vez de negro. */
+const INK = "#3a2030";
+const PAPER = "#fff8e4";
+const TILE = 15;
+/** Piso que se ve a cada lado de la estufa. */
+const SIDE = 10;
+
 const STOVE_Y = 52;
 const PANEL_Y = 229;
 const COUNTER_Y = 247;
-const PLATE = { x: 154, y: 263, r: 14 };
+const PLATE = { x: 156, y: 262, r: 14 };
 /** Las comidas están dibujadas para una sartén de este radio. */
 const FULL_RADIUS = 46;
 
@@ -28,7 +36,7 @@ const spot = (x: number, y: number, r: number, handle: Spot["handle"], width: nu
 
 const LAYOUTS: readonly (readonly Spot[])[] = [
   [{ ...spot(74, 156, 46, "right", 150, 60, 27), guide: { x: 15, y: 60, width: 150, height: 27 } }],
-  [spot(46, 132, 34, "down", 80, 66, 16), spot(134, 132, 34, "down", 80, 66, 16)],
+  [spot(49, 132, 33, "down", 75, 66, 16), spot(131, 132, 33, "down", 75, 66, 16)],
   [spot(48, 102, 27, "left", 70, 53), spot(132, 102, 27, "right", 70, 53), spot(90, 190, 27, "right", 70, 141)],
   [spot(48, 102, 27, "left", 70, 53), spot(132, 102, 27, "right", 70, 53), spot(48, 190, 27, "left", 70, 141), spot(132, 190, 27, "right", 70, 141)],
 ];
@@ -56,55 +64,89 @@ function disc(ctx: Ctx, color: string, cx: number, cy: number, r: number) {
   }
 }
 
-function tiles(ctx: Ctx, y: number, height: number) {
-  rect(ctx, "#2038a0", 0, y, SCREEN_WIDTH, height);
-  for (let row = y; row < y + height; row += 18) rect(ctx, "#182878", 0, row, SCREEN_WIDTH, 1);
-  for (let x = 0; x < SCREEN_WIDTH; x += 18) rect(ctx, "#182878", x, y, 1, height);
+/** Piso de azulejo celeste y blanco, con una flor en los blancos y un rombo en los celestes. */
+function drawFloor(ctx: Ctx) {
+  rect(ctx, "#fcfcfc", 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+  for (let row = 0; row * TILE < SCREEN_HEIGHT; row++) {
+    const y = row * TILE;
+    for (let col = 0; col * TILE < SCREEN_WIDTH; col++) {
+      const x = col * TILE;
+      // Debajo de la estufa no se ve.
+      if (y > STOVE_Y && y + TILE < COUNTER_Y && x > SIDE && x + TILE < SCREEN_WIDTH - SIDE) continue;
+      if ((row + col) % 2) {
+        rect(ctx, "#8cd4f0", x, y, TILE, TILE);
+        for (let d = 0; d < 4; d++) rect(ctx, "#b4e4f8", x + 7 - d, y + 4 + d, d * 2 + 1, 7 - d * 2);
+      } else {
+        for (const [dx, dy] of [[6, 3], [6, 9], [3, 6], [9, 6]]) rect(ctx, "#b4e4f8", x + dx, y + dy, 3, 3);
+        rect(ctx, "#8cd4f0", x + 6, y + 6, 3, 3);
+      }
+      rect(ctx, "#d4eef8", x, y, TILE, 1);
+      rect(ctx, "#d4eef8", x, y, 1, TILE);
+    }
+  }
+}
+
+/** Papel de comanda, con el borde de abajo rasgado. */
+function drawPaper(ctx: Ctx, x: number, y: number, w: number, h: number) {
+  rect(ctx, "#6898ac", x + 2, y + 2, w, h);
+  rect(ctx, INK, x - 1, y - 1, w + 2, h + 1);
+  rect(ctx, PAPER, x, y, w, h);
+  for (let i = 0; i < w; i += 6) {
+    rect(ctx, INK, x + i, y + h, 3, 3);
+    rect(ctx, PAPER, x + i, y + h, 2, 2);
+    rect(ctx, INK, x + i + 3, y + h, 3, 1);
+  }
 }
 
 function drawBurner(ctx: Ctx, x: number, y: number, r: number) {
-  disc(ctx, "#7c7c8c", x, y, r + 2);
+  disc(ctx, "#d8c4a0", x, y, r + 2);
   disc(ctx, "#34343c", x, y, r);
   disc(ctx, "#5c5c6c", x, y, Math.round(r * 0.45));
   disc(ctx, "#18181f", x, y, Math.round(r * 0.25));
-  rect(ctx, "#0b0b14", x - r - 4, y - 1, r * 2 + 9, 3);
-  rect(ctx, "#0b0b14", x - 1, y - r - 4, 3, r * 2 + 9);
+  rect(ctx, INK, x - r - 4, y - 1, r * 2 + 9, 3);
+  rect(ctx, INK, x - 1, y - r - 4, 3, r * 2 + 9);
 }
 
-const flameColor = (flame: Flame) => (flame === 3 ? "#f8b800" : "#58d8fc");
+const flameColor = (flame: Flame) => (flame === 3 ? "#d8402c" : "#2890d0");
 
 function drawStove(ctx: Ctx, spots: readonly Spot[], flames: readonly Flame[]) {
-  tiles(ctx, 0, STOVE_Y);
-  rect(ctx, "#0b0b14", 0, STOVE_Y - 2, SCREEN_WIDTH, 2);
-  rect(ctx, "#a4a4b0", 0, STOVE_Y, SCREEN_WIDTH, PANEL_Y - STOVE_Y);
-  rect(ctx, "#fcfcfc", 0, STOVE_Y, SCREEN_WIDTH, 2);
-  if (spots.length === 1) for (const y of [106, 206]) drawBurner(ctx, 154, y, 14);
-  if (spots.length === 3) for (const x of [24, 156]) drawBurner(ctx, x, 204, 12);
+  // Estufa esmaltada color crema, con esquinas redondeadas
+  const body = (color: string, inset: number, top: number, bottom: number) => {
+    for (const [cut, trim] of [[3, 0], [1, 1], [0, 3]]) {
+      rect(ctx, color, SIDE - 1 + inset + cut, top + trim, SCREEN_WIDTH - (SIDE - 1 + inset + cut) * 2, bottom - top - trim * 2);
+    }
+  };
+  body("#6898ac", 0, STOVE_Y + 2, COUNTER_Y + 3);
+  body(INK, 0, STOVE_Y - 2, COUNTER_Y);
+  body("#fcf0d4", 1, STOVE_Y - 1, COUNTER_Y - 1);
+  if (spots.length === 1) for (const y of [112, 204]) drawBurner(ctx, 152, y, 13);
+  if (spots.length === 3) for (const x of [26, 154]) drawBurner(ctx, x, 204, 12);
   for (const s of spots) drawBurner(ctx, s.x, s.y, s.r + 3);
 
   // Una perilla por sartén, con su nivel de fuego
-  rect(ctx, "#0b0b14", 0, PANEL_Y - 1, SCREEN_WIDTH, 1);
-  rect(ctx, "#d82800", 0, PANEL_Y, SCREEN_WIDTH, COUNTER_Y - PANEL_Y);
-  rect(ctx, "#f87858", 0, PANEL_Y, SCREEN_WIDTH, 2);
+  rect(ctx, INK, SIDE, PANEL_Y - 1, SCREEN_WIDTH - SIDE * 2, 1);
+  rect(ctx, "#f8c84c", SIDE, PANEL_Y, SCREEN_WIDTH - SIDE * 2, COUNTER_Y - PANEL_Y - 4);
+  rect(ctx, "#fce08c", SIDE, PANEL_Y, SCREEN_WIDTH - SIDE * 2, 2);
   flames.forEach((flame, i) => {
-    const x = Math.round((SCREEN_WIDTH / flames.length) * (i + 0.5)) - 6;
-    const y = PANEL_Y + 10;
-    disc(ctx, "#0b0b14", x, y, 6);
-    disc(ctx, "#34343c", x, y, 4);
-    const [dx, dy] = { 1: [-4, 0], 2: [0, -4], 3: [4, 0] }[flame];
+    const x = Math.round(SIDE + ((SCREEN_WIDTH - SIDE * 2) / flames.length) * (i + 0.5)) - 7;
+    const y = PANEL_Y + 7;
+    disc(ctx, INK, x, y, 6);
+    disc(ctx, PAPER, x, y, 5);
+    const [dx, dy] = { 1: [-3, 0], 2: [0, -3], 3: [3, 0] }[flame];
+    rect(ctx, INK, x + Math.min(0, dx) - 1, y + Math.min(0, dy) - 1, Math.abs(dx) + 3, Math.abs(dy) + 3);
     rect(ctx, flameColor(flame), x + dx - 1, y + dy - 1, 3, 3);
     for (const level of [1, 2, 3]) {
-      rect(ctx, level <= flame ? flameColor(flame) : "#0b0b14", x + 6 + level * 4, y + 6 - level * 4, 3, level * 4);
+      rect(ctx, level <= flame ? flameColor(flame) : "#c89020", x + 6 + level * 4, y + 6 - level * 4, 3, level * 4);
     }
   });
 
-  // Encimera con el plato para servir
-  tiles(ctx, COUNTER_Y, SCREEN_HEIGHT - COUNTER_Y);
-  rect(ctx, "#0b0b14", 0, COUNTER_Y, SCREEN_WIDTH, 2);
-  disc(ctx, "#0b0b14", PLATE.x + 1, PLATE.y + 2, PLATE.r);
-  disc(ctx, "#fcfcfc", PLATE.x, PLATE.y, PLATE.r);
-  disc(ctx, "#6888fc", PLATE.x, PLATE.y, PLATE.r - 2);
-  disc(ctx, "#fcfcfc", PLATE.x, PLATE.y, PLATE.r - 3);
+  // Banquito de madera con un plato de peltre
+  disc(ctx, "#6898ac", PLATE.x + 1, PLATE.y + 2, PLATE.r + 2);
+  disc(ctx, INK, PLATE.x, PLATE.y, PLATE.r + 2);
+  disc(ctx, "#c88848", PLATE.x, PLATE.y, PLATE.r + 1);
+  disc(ctx, "#2858a0", PLATE.x, PLATE.y, PLATE.r - 1);
+  disc(ctx, "#fcfcfc", PLATE.x, PLATE.y, PLATE.r - 2);
+  for (const [dx, dy] of [[-9, -3], [-6, 7], [8, -6], [7, 6], [0, -10], [2, 10]]) rect(ctx, "#6890c8", PLATE.x + dx, PLATE.y + dy, 1, 1);
 }
 
 /** Las llamas asoman alrededor de la sartén. */
@@ -135,11 +177,16 @@ function drawPan(ctx: Ctx, { x, y, r, handle }: Spot) {
   const thick = r > 30 ? 11 : 9;
   const half = (thick - 1) / 2;
   const length = Math.round(r * 1.2);
-  bar("#0b0b14", r - 4, -half - 1, length + 2, thick + 2);
+  bar(INK, r - 4, -half - 1, length + 2, thick + 2);
   bar("#7c7c8c", r - 4, -half + 1, 10, thick - 2);
-  bar("#a86020", r + 6, -half, length - 9, thick);
-  bar("#e0b878", r + 6, -half, length - 9, 3);
-  disc(ctx, "#0b0b14", x, y, r);
+  // Mango forrado con tela de cuadros
+  bar("#d8402c", r + 6, -half, length - 9, thick);
+  for (let i = 0; i < length - 9; i += 6) bar("#f08c78", r + 6 + i, -half, Math.min(3, length - 9 - i), thick);
+  for (let j = -half; j <= half; j += 6) {
+    bar("#f08c78", r + 6, j, length - 9, Math.min(3, half - j + 1));
+    for (let i = 0; i < length - 9; i += 6) bar(PAPER, r + 6 + i, j, Math.min(3, length - 9 - i), Math.min(3, half - j + 1));
+  }
+  disc(ctx, INK, x, y, r);
   disc(ctx, "#8c8c9c", x, y, r - 1);
   disc(ctx, "#4c4c58", x, y, r - 3);
   disc(ctx, "#18181f", x, y, r - 5);
@@ -165,7 +212,7 @@ function drawEgg(ctx: Ctx, recipe: Recipe, stage: 0 | 1, tone: number, { x: cx, 
     for (let y = -ry; y <= ry; y++) {
       for (let x = -rx; x <= rx; x++) {
         const kind = shape(x / (rx + 0.5), y / (ry + 0.5));
-        if (kind) rect(ctx, shadow ? "#0b0b14" : recipe.colors[kind][tone], cx + dx + x, cy + dy + y, 1, 1);
+        if (kind) rect(ctx, shadow ? INK : recipe.colors[kind][tone], cx + dx + x, cy + dy + y, 1, 1);
       }
     }
   };
@@ -213,8 +260,8 @@ export function drawSample(ctx: Ctx, recipe: Recipe, tone: number, x: number, y:
 
 /** Guía fija de colores de la receta, con un marco en el color que hay que esperar. */
 function drawGuide(ctx: Ctx, { x, y, width, height }: Spot["guide"], pan: Pan) {
-  rect(ctx, "#0b0b14", x - 1, y - 1, width + 2, height + 2);
-  rect(ctx, "#5c6888", x, y, width, height);
+  rect(ctx, INK, x - 1, y - 1, width + 2, height + 2);
+  rect(ctx, "#3c6470", x, y, width, height);
   if (pan.phase === "entering" && pan.phaseTime < 0) return;
   const cell = width / TONES.length;
   for (const tone of TONES) drawSample(ctx, pan.recipe, tone, Math.round(x + cell * (tone + 0.5)), y + Math.floor(height / 2), (cell - 3) / 66);
@@ -230,8 +277,8 @@ function drawGlint(ctx: Ctx, { x, y, r }: Spot, time: number) {
   for (const [dx, dy] of [[0.42, -0.4], [-0.5, 0.22]]) {
     const cx = Math.round(x + dx * r);
     const cy = Math.round(y + dy * r);
-    rect(ctx, "#0b0b14", cx - arm - 1, cy - 1, arm * 2 + 3, 3);
-    rect(ctx, "#0b0b14", cx - 1, cy - arm - 1, 3, arm * 2 + 3);
+    rect(ctx, INK, cx - arm - 1, cy - 1, arm * 2 + 3, 3);
+    rect(ctx, INK, cx - 1, cy - arm - 1, 3, arm * 2 + 3);
     rect(ctx, "#fcfc54", cx - arm, cy, arm * 2 + 1, 1);
     rect(ctx, "#fcfc54", cx, cy - arm, 1, arm * 2 + 1);
     rect(ctx, "#fcfc54", cx - 1, cy - 1, 3, 3);
@@ -286,11 +333,24 @@ function drawContents(ctx: Ctx, spot: Spot, pan: Pan, config: Level, time: numbe
   }
 }
 
+function moodOf({ pans, config }: World): Mood {
+  const recent = pans.filter((pan) => pan.phase === "acting" || pan.phase === "leaving").map((pan) => pan.verdict);
+  if (recent.some(isFailure)) return "angry";
+  if (pans.some((pan) => pan.phase === "cooking" && pan.cooked > config.good[1])) return "worried";
+  return recent.length > 0 ? "happy" : "calm";
+}
+
 /** Dibuja la partida. `plated` es el último huevo servido, que se queda en el plato. */
 export function drawGame(ctx: Ctx, world: World, plated: Recipe | null, time: number) {
   const { pans, config } = world;
   const spots = layoutFor(pans.length);
+  drawFloor(ctx);
+  const watched = spots[mostCooked(world)];
+  drawHen(ctx, 23, 23, moodOf(world), watched.x > 60 ? 1 : 0, time);
+  drawPaper(ctx, 58, 0, 74, 41);
+  for (let i = 0; i < LIVES; i++) drawFeather(ctx, 155 + i * 9, 40, i < world.lives);
   drawStove(ctx, spots, pans.map((pan) => pan.flame));
+  drawPaper(ctx, 10, 253, 88, 21);
   if (plated) drawEgg(ctx, plated, 1, 3, { x: PLATE.x, y: PLATE.y, scale: 0.34 });
   pans.forEach((pan, i) => {
     drawFlames(ctx, spots[i], pan.flame, time);
@@ -309,6 +369,9 @@ export function drawGame(ctx: Ctx, world: World, plated: Recipe | null, time: nu
 /** Portada: una sartén que va haciendo cada receta. */
 export function drawTitle(ctx: Ctx, time: number) {
   const spots = layoutFor(1);
+  drawFloor(ctx);
+  drawHen(ctx, 23, 23, Math.floor(time / 2.4) % 2 ? "happy" : "calm", 1, time);
+  drawPaper(ctx, 52, 0, 86, 41);
   drawStove(ctx, spots, [2]);
   drawFlames(ctx, spots[0], 2, time);
   drawPan(ctx, spots[0]);

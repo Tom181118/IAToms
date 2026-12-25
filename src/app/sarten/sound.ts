@@ -170,6 +170,10 @@ export function createSound() {
     fail() {
       tone(master, "square", 220, 60, ctx.currentTime, 0.35, 0.18);
       noise(master, ctx.currentTime, 0.3, 0.2);
+      // Doña Clueca protesta: co, co, cooo.
+      [[620, 420, 0.07], [620, 420, 0.07], [560, 900, 0.2]].forEach(([from, to, length], i) => {
+        tone(master, "square", from, to, ctx.currentTime + 0.3 + i * 0.12, length, 0.1);
+      });
     },
     over() {
       stopMusic();
