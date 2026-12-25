@@ -1,4 +1,6 @@
+import { setTimeout as wait } from "node:timers/promises";
 import { Redis } from "@upstash/redis";
+import { BlobError, get, put } from "@vercel/blob";
 import type { GameId, ScoreEntry } from "@/shared/games/config";
 
 const TOP = 10;
@@ -49,10 +51,77 @@ export function createRedisStore(redis: Redis): ScoreStore {
   };
 }
 
+type Version = { entries: ScoreEntry[]; etag: string };
+
+export interface ScoreFiles {
+  /** Última versión guardada, o `null` si el juego aún no tiene archivo. */
+  read(game: GameId): Promise<Version | null>;
+  /** Escribe solo si nadie cambió el archivo desde `etag` (`null`: aún no existía). Devuelve si lo logró. */
+  write(game: GameId, entries: ScoreEntry[], etag: string | null): Promise<boolean>;
+}
+
+const ATTEMPTS = 8;
+
+/** Un archivo por juego. Si dos personas guardan a la vez, la segunda relee y lo intenta de nuevo. */
+export function createFileStore(files: ScoreFiles): ScoreStore {
+  return {
+    persistent: true,
+    async save(game, entry) {
+      for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+        if (attempt > 0) await wait(Math.random() * 50 * 2 ** attempt);
+        const current = await files.read(game);
+        const entries = current?.entries ?? [];
+        const previous = entries.find(({ name }) => name === entry.name);
+        if (previous && previous.score >= entry.score) return;
+        const next = [...entries.filter((other) => other !== previous), entry]
+          .sort((a, b) => b.score - a.score)
+          .slice(0, KEEP);
+        // No entra entre los guardados: no hay nada que escribir.
+        if (!next.includes(entry)) return;
+        if (await files.write(game, next, current?.etag ?? null)) return;
+      }
+      throw new Error(`No se pudo guardar el puntaje de ${game}`);
+    },
+    async top(game) {
+      return ((await files.read(game))?.entries ?? []).slice(0, TOP);
+    },
+  };
+}
+
+function createBlobFiles(): ScoreFiles {
+  const path = (game: GameId) => `scores/${game}.json`;
+  const read: ScoreFiles["read"] = async (game) => {
+    // Sin caché: hay que ver lo que se acaba de guardar.
+    const file = await get(path(game), { access: "private", useCache: false });
+    if (file?.statusCode !== 200) return null;
+    return { entries: await new Response(file.stream).json(), etag: file.blob.etag };
+  };
+  return {
+    read,
+    async write(game, entries, etag) {
+      try {
+        await put(path(game), JSON.stringify(entries), {
+          access: "private",
+          contentType: "application/json",
+          ...(etag ? { allowOverwrite: true, ifMatch: etag } : { allowOverwrite: false }),
+        });
+        return true;
+      } catch (error) {
+        // Si el archivo cambió fue un choque con otra persona; si no, es un fallo de verdad.
+        if (error instanceof BlobError && ((await read(game))?.etag ?? null) !== etag) return false;
+        throw error;
+      }
+    },
+  };
+}
+
 function createStore(): ScoreStore {
   const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
-  if (!url || !token) return createMemoryStore();
+  if (!url || !token) {
+    const hasBlob = process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID;
+    return hasBlob ? createFileStore(createBlobFiles()) : createMemoryStore();
+  }
   // Sin deserializar: un nombre como "123" debe seguir siendo texto.
   return createRedisStore(new Redis({ url, token, automaticDeserialization: false }));
 }
