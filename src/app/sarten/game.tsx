@@ -2,7 +2,7 @@
 
 import { ChevronLeft, ChevronRight, Download, Languages, Maximize, Volume2, VolumeX } from "lucide-react";
 import { Jersey_15 } from "next/font/google";
-import { type ComponentProps, type CSSProperties, type MouseEvent, type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type ComponentProps, type CSSProperties, type FormEvent, type MouseEvent, type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Leaderboard } from "@/shared/games/leaderboard";
 import { cn } from "@/shared/lib/cn";
 import { drawBreakfast } from "./breakfast";
@@ -17,6 +17,7 @@ import { type InstallPrompt, isInstalled, type Platform, platformOf } from "./in
 import { endlessTempo, LAST_LEVEL, levelConfig, newsFor, readUnlocked, unlockAfter } from "./levels";
 import { drawLoft, loft, prepareLoft } from "./loft";
 import { buyPower, EMPTY_STOCK, type Power, readSeasoned, readStock, saveSeasoned, SEASONED_EGGS, spendPower } from "./powers";
+import { NAME_LENGTH, nameAsked, readName, saveName, sendRecord, shouldAskName } from "./player";
 import { PowerIcon, Shop } from "./shop";
 import { Splash } from "./splash";
 import { createSound, type Sound } from "./sound";
@@ -31,7 +32,7 @@ type Mode = keyof typeof BEST_KEYS;
 /** Cada modo tiene su ranking. */
 const RANKINGS = { levels: "sarten", endless: "sarten-infinito" } as const;
 
-type Phase = "menu" | "install" | "ranking" | "shop" | "levels" | "help" | "guide" | "intro" | "playing" | "won" | "over";
+type Phase = "menu" | "name" | "install" | "ranking" | "shop" | "levels" | "help" | "guide" | "intro" | "playing" | "won" | "over";
 
 const VERDICT_COLORS: Record<Verdict, string> = {
   raw: "text-[#b4e4f8]",
@@ -153,6 +154,11 @@ export function Game() {
   const [wantsAuto, setWantsAuto] = useState(false);
   const [owned, setOwned] = useState<readonly Cookware[]>([cookwares[0]]);
   const [lang, setLang] = useState<Lang>("es");
+  const [name, setName] = useState("");
+  /** Pantalla a la que se vuelve tras poner el nombre. */
+  const [nameFrom, setNameFrom] = useState<Phase>("menu");
+  /** Cómo va el envío del récord de cada modo. */
+  const [records, setRecords] = useState<Record<Mode, "sending" | "sent" | "unsent">>({ levels: "sending", endless: "sending" });
   const t = texts[lang];
 
   const goTo = useCallback((next: Phase) => {
@@ -166,6 +172,28 @@ export function Game() {
     setOwned(readOwned(localStorage));
     setCoins(readCoins(localStorage));
   }, []);
+
+  /** La primera vez pide el nombre; después, invita una vez a instalar el juego. */
+  const welcome = useCallback(() => {
+    if (shouldAskName(localStorage)) return goTo("name");
+    if (isInstalled() || platformOf(navigator) === "other" || localStorage.getItem(INVITED_KEY)) return;
+    localStorage.setItem(INVITED_KEY, "1");
+    goTo("install");
+  }, [goTo]);
+
+  const sendBest = useCallback(async (of: Mode) => {
+    setRecords((all) => ({ ...all, [of]: "sending" }));
+    const sent = await sendRecord(localStorage, RANKINGS[of], readBest(of));
+    setRecords((all) => ({ ...all, [of]: sent ? "sent" : "unsent" }));
+  }, []);
+
+  useEffect(() => {
+    welcome();
+    setName(readName(localStorage));
+    // Récords de antes de tener nombre, o que no pudieron enviarse.
+    void sendBest("levels");
+    void sendBest("endless");
+  }, [welcome, sendBest]);
 
   useEffect(() => {
     setMuted(localStorage.getItem(MUTED_KEY) === "1");
@@ -228,14 +256,7 @@ export function Game() {
     if (isInstalled()) return;
     const found = platformOf(navigator);
     setPlatform(found);
-    if (found !== "other") {
-      setCanInstall(true);
-      // La invitación sale sola una vez; después queda el botón del menú.
-      if (!localStorage.getItem(INVITED_KEY)) {
-        localStorage.setItem(INVITED_KEY, "1");
-        goTo("install");
-      }
-    }
+    if (found !== "other") setCanInstall(true);
     const onPrompt = (event: Event) => {
       event.preventDefault();
       installPrompt.current = event as InstallPrompt;
@@ -270,6 +291,27 @@ export function Game() {
   function openRanking(from: "menu" | "over" | "won") {
     setRankingFrom(from);
     goTo("ranking");
+  }
+
+  function askName(from: Phase) {
+    setNameFrom(from);
+    goTo("name");
+  }
+
+  function closeName() {
+    nameAsked(localStorage);
+    goTo(nameFrom);
+    if (nameFrom === "menu") welcome();
+  }
+
+  function submitName(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const saved = saveName(localStorage, String(new FormData(event.currentTarget).get("name")));
+    if (!saved) return;
+    setName(saved);
+    void sendBest("levels");
+    void sendBest("endless");
+    closeName();
   }
 
   function switchLang() {
@@ -435,9 +477,10 @@ export function Game() {
       const sound = soundRef.current;
       sound?.sizzle(0);
       const played: Mode = world.endless ? "endless" : "levels";
-      const record = Math.max(world.score, readBest(played));
-      localStorage.setItem(BEST_KEYS[played], String(record));
-      setBest((all) => ({ ...all, [played]: record }));
+      const top = Math.max(world.score, readBest(played));
+      localStorage.setItem(BEST_KEYS[played], String(top));
+      setBest((all) => ({ ...all, [played]: top }));
+      void sendBest(played);
       if (world.status === "won") {
         sound?.stopMusic();
         sound?.win();
@@ -502,7 +545,7 @@ export function Game() {
     }
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
-  }, [goTo, collect]);
+  }, [goTo, collect, sendBest]);
 
   const config = levelConfig(level);
   const endless = mode === "endless";
@@ -518,6 +561,26 @@ export function Game() {
       {best[of] > 0 && <p>{t.best(best[of])}</p>}
     </div>
   );
+
+  /** Al terminar: el récord ya va solo al ranking, salvo que falte el nombre. */
+  const ranked = (from: "over" | "won") => {
+    const toMenu = <GameButton className="px-1" onClick={() => goTo("menu")}>{t.menu}</GameButton>;
+    if (best[mode] <= 0) return toMenu;
+    return name ? (
+      <>
+        <p role="status" className="text-lg leading-5 [overflow-wrap:anywhere]">{records[mode] === "sent" ? t.sent(name) : records[mode] === "sending" ? t.sending : t.unsent}</p>
+        <div className="grid grid-cols-2 gap-2">
+          <GameButton className="px-1" onClick={() => openRanking(from)}>{t.ranking}</GameButton>
+          {toMenu}
+        </div>
+      </>
+    ) : (
+      <>
+        <GameButton onClick={() => askName(from)}>{t.saveScore}</GameButton>
+        {toMenu}
+      </>
+    );
+  };
 
   return (
     <div
@@ -597,6 +660,30 @@ export function Game() {
             </MenuPage>
           </>
         )}
+        {phase === "name" && (
+          <Ticket title={t.nameTitle}>
+            <form className="grid gap-3" onSubmit={submitName}>
+              <p className="text-xl leading-5">{t.nameWhy}</p>
+              <input
+                name="name"
+                aria-label={t.nameLabel}
+                placeholder={t.nameLabel}
+                defaultValue={name}
+                required
+                maxLength={NAME_LENGTH}
+                autoComplete="nickname"
+                autoCapitalize="words"
+                spellCheck={false}
+                enterKeyHint="done"
+                onPointerDown={(event) => event.stopPropagation()}
+                // `select-text`: en iPhone, un campo dentro de algo no seleccionable no deja escribir.
+                className="min-h-12 w-full min-w-0 touch-auto border-2 border-(color:--ink) bg-white px-3 text-center text-2xl select-text placeholder:text-(color:--ink)/60 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#2858a0]"
+              />
+              <GameButton main type="submit">{t.nameSave}</GameButton>
+              <GameButton onClick={closeName}>{t.later}</GameButton>
+            </form>
+          </Ticket>
+        )}
         {phase === "ranking" && (
           <div className={NOTEBOOK}>
             <div
@@ -604,7 +691,11 @@ export function Game() {
               className="min-h-0 flex-1 touch-pan-y overflow-y-auto text-left text-xl [--color-accent:var(--accent)] [--color-bg:var(--paper)] [--color-ink:var(--ink)] [--color-line:var(--ink)] [--color-muted:#6c4c58] [--color-panel:#fce8b8] [&_h2]:text-4xl [&_h2]:text-(color:--accent) [&_*]:rounded-none"
             >
               <p>{endless ? t.endless : t.levelsMode}</p>
-              <Leaderboard key={mode} game={RANKINGS[mode]} lang={lang} score={rankingFrom !== "menu" && hud.score > 0 ? hud.score : null} />
+              <Leaderboard key={mode} game={RANKINGS[mode]} lang={lang} score={null} me={name} />
+            </div>
+            <div className="flex items-center justify-between gap-2 text-left text-xl leading-5">
+              {name && <p className="min-w-0 [overflow-wrap:anywhere]">{t.playingAs} <span className="text-(color:--accent)">{name}</span></p>}
+              <GameButton className={cn("text-xl", !name && "w-full")} onClick={() => askName("ranking")}>{name ? t.changeName : t.addName}</GameButton>
             </div>
             <GameButton onClick={() => goTo(rankingFrom)}>{t.back}</GameButton>
           </div>
@@ -806,8 +897,7 @@ export function Game() {
             </p>
             <CoinsEarned text={t.coins(hud.coins)} />
             {!finished && <GameButton main onClick={() => prepare(level + 1, hud.score)}>{t.next}</GameButton>}
-            {finished && <GameButton main onClick={() => openRanking("won")}>{t.saveScore}</GameButton>}
-            <GameButton onClick={() => goTo("menu")}>{t.menu}</GameButton>
+            {finished ? ranked("won") : <GameButton onClick={() => goTo("menu")}>{t.menu}</GameButton>}
           </Ticket>
         )}
         {phase === "over" && (
@@ -823,8 +913,7 @@ export function Game() {
               </GameButton>
             )}
             <GameButton main onClick={endless ? prepareEndless : () => prepare(level)}>{t.retry}</GameButton>
-            {hud.score > 0 && <GameButton onClick={() => openRanking("over")}>{t.saveScore}</GameButton>}
-            <GameButton onClick={() => goTo("menu")}>{t.menu}</GameButton>
+            {ranked("over")}
           </Ticket>
         )}
         <button
@@ -858,7 +947,7 @@ function CoinsEarned({ text }: { text: string }) {
 function Ticket({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="absolute inset-0 isolate grid place-items-center before:fixed before:inset-0 before:-z-10 before:bg-(color:--ink)/45">
-      <div className="grid w-[min(84%,24rem)] gap-3 bg-(color:--paper) px-4 pt-4 pb-7 [clip-path:polygon(0_0,100%_0,100%_calc(100%-10px),95%_100%,90%_calc(100%-10px),85%_100%,80%_calc(100%-10px),75%_100%,70%_calc(100%-10px),65%_100%,60%_calc(100%-10px),55%_100%,50%_calc(100%-10px),45%_100%,40%_calc(100%-10px),35%_100%,30%_calc(100%-10px),25%_100%,20%_calc(100%-10px),15%_100%,10%_calc(100%-10px),5%_100%,0_calc(100%-10px))]">
+      <div className="grid max-h-dvh w-[min(84%,24rem)] touch-pan-y gap-3 overflow-y-auto landscape:w-[min(92vw,26rem)] landscape:gap-2 bg-(color:--paper) px-4 pt-4 pb-7 [clip-path:polygon(0_0,100%_0,100%_calc(100%-10px),95%_100%,90%_calc(100%-10px),85%_100%,80%_calc(100%-10px),75%_100%,70%_calc(100%-10px),65%_100%,60%_calc(100%-10px),55%_100%,50%_calc(100%-10px),45%_100%,40%_calc(100%-10px),35%_100%,30%_calc(100%-10px),25%_100%,20%_calc(100%-10px),15%_100%,10%_calc(100%-10px),5%_100%,0_calc(100%-10px))]">
         <h2 className="border-b-2 border-dashed border-(color:--ink) pb-2 text-4xl leading-8 ">{title}</h2>
         {children}
       </div>

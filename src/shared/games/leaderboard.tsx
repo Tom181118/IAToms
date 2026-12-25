@@ -23,8 +23,8 @@ const TEXTS = {
   },
 };
 
-/** Ranking reutilizable. Pasa `score` al terminar la partida, o `null` si no hay nada que guardar. */
-export function Leaderboard({ game, score, lang = "es" }: { game: GameId; score: number | null; lang?: keyof typeof TEXTS }) {
+/** Ranking reutilizable. Pasa `score` al terminar la partida, o `null` si no hay nada que guardar. `me` resalta la fila de ese nombre. */
+export function Leaderboard({ game, score, me, lang = "es" }: { game: GameId; score: number | null; me?: string; lang?: keyof typeof TEXTS }) {
   const t = TEXTS[lang];
   const url = `/api/games/${game}/scores`;
   const queryClient = useQueryClient();
@@ -70,7 +70,7 @@ export function Leaderboard({ game, score, lang = "es" }: { game: GameId; score:
       {ranking.data?.scores.length === 0 && <p className="text-muted">{t.empty}</p>}
       <ol className="grid gap-1">
         {ranking.data?.scores.map((entry, i) => (
-          <li key={entry.name} className="flex justify-between gap-3 rounded-lg bg-panel px-4 py-2">
+          <li key={entry.name} aria-current={entry.name === me || undefined} className="flex justify-between gap-3 rounded-lg bg-panel px-4 py-2 aria-[current]:bg-accent aria-[current]:text-bg">
             <span className="min-w-0 break-words">{i + 1}. {entry.name}</span>
             <span className="tabular-nums">{entry.score}</span>
           </li>
