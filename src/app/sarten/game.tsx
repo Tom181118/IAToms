@@ -49,11 +49,11 @@ const EGG_CLIP =
 
 /** Hojas del recetario: papel rayado en celeste. */
 const NOTEBOOK =
-  "absolute inset-0 isolate mx-auto flex max-w-md flex-col justify-between gap-2 px-3 pt-4 pb-3 before:fixed before:inset-0 before:-z-10 before:bg-(color:--paper) before:bg-[repeating-linear-gradient(#0000_0_22px,var(--rule)_22px_24px)]";
+  "absolute inset-0 isolate mx-auto flex max-w-md flex-col justify-between gap-2 px-3 pt-4 pb-3 short:right-auto short:left-[calc(50%-min(45vw,20rem))] short:w-[min(90vw,40rem)] short:max-w-none short:pt-2 short:pb-2 before:fixed before:inset-0 before:-z-10 before:bg-(color:--paper) before:bg-[repeating-linear-gradient(#0000_0_22px,var(--rule)_22px_24px)]";
 
 const PAPER_TITLE =
   "absolute top-0 left-[28.9%] grid h-[14.8%] w-[47.8%] place-content-center text-[calc(var(--u)*21.6)] leading-[0.8] text-(color:--accent)";
-const MENU = "absolute inset-x-0 bottom-3 mx-auto grid max-w-md gap-1.5 px-6";
+const MENU = "absolute inset-x-0 bottom-3 mx-auto grid max-w-md gap-1.5 px-6 short:right-auto short:left-[calc(50%-min(26vw,13rem))] short:w-[min(52vw,26rem)] short:px-0";
 /** Pestaña al otro modo; en horizontal se pone al lado del menú, donde sobra sitio. */
 const MODE_SWITCH =
   "flex min-h-11 w-max items-center gap-1 border-2 border-(color:--ink) bg-(color:--sky) px-2 text-xl hover:bg-(color:--sky-strong) focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#2858a0] landscape:absolute landscape:bottom-0";
@@ -627,7 +627,7 @@ export function Game() {
                 </button>
                 {purse("levels")}
                 <GameButton main onClick={() => prepare(unlocked)}>{unlocked > 1 ? t.resume(unlocked) : t.start}</GameButton>
-                <div className="grid grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-2 gap-1.5 short:grid-cols-3">
                   <GameButton className="bg-(color:--gold) px-1 text-xl hover:bg-(color:--gold-soft)" onClick={() => goTo("shop")}>{t.shop}</GameButton>
                   <GameButton className="px-1 text-xl" onClick={() => goTo("levels")}>{t.levels}</GameButton>
                   <GameButton className="px-1 text-xl" onClick={() => goTo("guide")}>{t.guide}</GameButton>
@@ -713,7 +713,7 @@ export function Game() {
         {phase === "levels" && (
           <div className={NOTEBOOK}>
             <h2 className="pr-10 text-4xl text-(color:--accent)">{t.pickEgg}</h2>
-            <ul className="grid flex-1 grid-cols-5 content-center gap-x-1 gap-y-2 border-2 border-(color:--ink) bg-[#a8b4b0] p-1.5">
+            <ul className="grid flex-1 grid-cols-5 content-center gap-x-1 gap-y-2 short:grid-cols-10 border-2 border-(color:--ink) bg-[#a8b4b0] p-1.5">
               {Array.from({ length: LAST_LEVEL }, (_, i) => i + 1).map((n) => {
                 const locked = n > unlocked;
                 return (
@@ -736,7 +736,7 @@ export function Game() {
                 );
               })}
             </ul>
-            <p className="bg-(color:--paper) text-xl">{t.morePans}</p>
+            <p className="bg-(color:--paper) text-xl short:hidden">{t.morePans}</p>
             <GameButton onClick={() => goTo("menu")}>{t.back}</GameButton>
           </div>
         )}
@@ -809,7 +809,7 @@ export function Game() {
               if (event.detail > 0) event.currentTarget.blur();
             }}
             className={cn(
-              "absolute bottom-[1.2%] left-[40.5%] grid size-11 place-items-center border-2 border-(color:--ink) leading-none",
+              "absolute bottom-[1.2%] left-[40.5%] short:left-full short:ml-3 grid size-11 place-items-center border-2 border-(color:--ink) leading-none",
               hud.seasoned > 0 ? "bg-(color:--accent) text-(color:--paper)" : "bg-(color:--gold) hover:bg-(color:--gold-soft)",
             )}
           >
@@ -925,7 +925,7 @@ export function Game() {
             // Con ratón o dedo, suelta el foco para que espacio siga jugando.
             if (event.detail > 0) event.currentTarget.blur();
           }}
-          className="absolute top-1 right-1 grid size-11 place-items-center border-2 border-(color:--ink) bg-(color:--gold)"
+          className="absolute top-1 right-1 z-2 grid size-11 short:fixed short:right-[max(0.25rem,env(safe-area-inset-right))] place-items-center border-2 border-(color:--ink) bg-(color:--gold)"
         >
           {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
         </button>
@@ -946,7 +946,7 @@ function CoinsEarned({ text }: { text: string }) {
 /** Comanda de papel con el borde de abajo rasgado. */
 function Ticket({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="absolute inset-0 isolate grid place-items-center before:fixed before:inset-0 before:-z-10 before:bg-(color:--ink)/45">
+    <div className="absolute inset-0 isolate grid grid-cols-[100%] place-items-center before:fixed before:inset-0 before:-z-10 before:bg-(color:--ink)/45">
       <div className="grid max-h-dvh w-[min(84%,24rem)] touch-pan-y gap-3 overflow-y-auto landscape:w-[min(92vw,26rem)] landscape:gap-2 bg-(color:--paper) px-4 pt-4 pb-7 [clip-path:polygon(0_0,100%_0,100%_calc(100%-10px),95%_100%,90%_calc(100%-10px),85%_100%,80%_calc(100%-10px),75%_100%,70%_calc(100%-10px),65%_100%,60%_calc(100%-10px),55%_100%,50%_calc(100%-10px),45%_100%,40%_calc(100%-10px),35%_100%,30%_calc(100%-10px),25%_100%,20%_calc(100%-10px),15%_100%,10%_calc(100%-10px),5%_100%,0_calc(100%-10px))]">
         <h2 className="border-b-2 border-dashed border-(color:--ink) pb-2 text-4xl leading-8 ">{title}</h2>
         {children}

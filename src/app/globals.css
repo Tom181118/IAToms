@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Teléfono acostado: sobra ancho y falta alto. */
+@custom-variant short (@media (orientation: landscape) and (max-height: 500px));
+
 @theme {
   --color-bg: #0b0d12;
   --color-panel: #151922;
