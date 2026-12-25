@@ -753,7 +753,7 @@ export function Game() {
         {phase === "menu" && (
           <>
             <MenuPage of="levels" at={0} active={mode === "levels"}>
-              <h1 className={PAPER_TITLE}>Cook<br />the Egg</h1>
+              <h1 className={PAPER_TITLE}>Cook<br />It</h1>
               {/* Se anuncia en el idioma al que cambia. */}
               <GameButton
                 lang={lang === "es" ? "en" : "es"}

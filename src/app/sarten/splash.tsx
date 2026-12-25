@@ -29,7 +29,7 @@ export function Splash() {
   }, []);
   if (stage === "gone") return null;
   return (
-    <div role="progressbar" aria-label="Cook the Egg" className={`${styles.splash} ${stage === "leaving" ? styles.leaving : ""}`}>
+    <div role="progressbar" aria-label="Cook It" className={`${styles.splash} ${stage === "leaving" ? styles.leaving : ""}`}>
       <div className={styles.egg}>
         <svg viewBox="0 0 6 6" shapeRendering="crispEdges" className={styles.yolk}>
           <path fill="#3a2030" d="M1 0h4v1h1v4H5v1H1V5H0V1h1z" />
