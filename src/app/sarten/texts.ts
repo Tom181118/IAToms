@@ -1,4 +1,5 @@
 import type { Cookware } from "./cookware";
+import type { NameProblem } from "./player";
 import type { Recipe } from "./eggs";
 import type { Verdict } from "./engine";
 import type { News } from "./levels";
@@ -32,6 +33,13 @@ const es = {
   nameWhy: "Tus récords saldrán en el ranking con este nombre. Lo verá todo el mundo: puede ser un apodo.",
   nameLabel: "Tu nombre",
   nameSave: "Guardar",
+  nameSaving: "Comprobando…",
+  nameProblem: {
+    taken: "Ese nombre ya es de otra persona. Elige otro.",
+    reserved: "Ese nombre es de quien administra el juego. Elige otro o escribe la clave.",
+    invalid: "Ese nombre no sirve. Prueba con otro.",
+    offline: "No se pudo comprobar. Revisa tu conexión e inténtalo de nuevo.",
+  } as Record<NameProblem, string>,
   playingAs: "Juegas como",
   changeName: "Cambiar",
   addName: "Poner mi nombre",
@@ -166,6 +174,13 @@ const en: Texts = {
   nameWhy: "Your best scores will show on the leaderboard under this name. Everyone can see it: a nickname is fine.",
   nameLabel: "Your name",
   nameSave: "Save",
+  nameSaving: "Checking…",
+  nameProblem: {
+    taken: "Someone already has that name. Pick another.",
+    reserved: "That name belongs to whoever runs the game. Pick another or enter the key.",
+    invalid: "That name won't work. Try another.",
+    offline: "Couldn't check it. Check your connection and try again.",
+  },
   playingAs: "Playing as",
   changeName: "Change",
   addName: "Add my name",

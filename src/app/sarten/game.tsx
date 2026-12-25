@@ -18,9 +18,9 @@ import { endlessTempo, LAST_LEVEL, levelConfig, newsFor, readUnlocked, unlockAft
 import { drawLoft, loft, prepareLoft } from "./loft";
 import { refundCookware } from "./refund";
 import { powers, buyPower, EMPTY_STOCK, type Power, readSeasoned, readStock, saveSeasoned, SEASONED_EGGS, spendPower } from "./powers";
-import { NAME_LENGTH, readName, saveName, sendRecord, suggestedName } from "./player";
+import { NAME_LENGTH, type NameProblem, readName, registerName, sendRecord, suggestedName } from "./player";
 import { PowerIcon, Shop } from "./shop";
-import { isAdminName, reportVisit } from "./stats";
+import { isAdminName, reportVisit, saveKey } from "./stats";
 import { StatsScreen } from "./stats-screen";
 import { Splash } from "./splash";
 import { createSound, type Sound } from "./sound";
@@ -161,6 +161,7 @@ export function Game() {
   const [gifts, setGifts] = useState(EMPTY_STOCK);
   const [name, setName] = useState("");
   /** Pantalla a la que se vuelve tras poner el nombre. */
+  const [nameState, setNameState] = useState<"saving" | NameProblem | null>(null);
   const [nameFrom, setNameFrom] = useState<Phase>("menu");
   /** Cómo va el envío del récord de cada modo. */
   const [records, setRecords] = useState<Record<Mode, "sending" | "sent" | "unsent">>({ levels: "sending", endless: "sending" });
@@ -178,12 +179,16 @@ export function Game() {
     setCoins(readCoins(localStorage));
   }, []);
 
-  /** Sin nombre no se juega: se pide hasta tenerlo; después, invita una vez a instalar el juego. */
+  /**
+   * Invita una vez a instalar el juego y después pide el nombre: sin él no se juega.
+   * Instalar va primero porque en iPhone el juego instalado no ve lo guardado en Safari, y el nombre ya estaría ocupado.
+   */
   const welcome = useCallback(() => {
-    if (!readName(localStorage)) return goTo("name");
-    if (isInstalled() || platformOf(navigator) === "other" || localStorage.getItem(INVITED_KEY)) return;
-    localStorage.setItem(INVITED_KEY, "1");
-    goTo("install");
+    const invite = !isInstalled() && platformOf(navigator) !== "other" && !localStorage.getItem(INVITED_KEY);
+    if (invite) {
+      localStorage.setItem(INVITED_KEY, "1");
+      goTo("install");
+    } else if (!readName(localStorage)) goTo("name");
   }, [goTo]);
 
   const sendBest = useCallback(async (of: Mode) => {
@@ -276,7 +281,10 @@ export function Game() {
     const onInstalled = () => {
       installPrompt.current = null;
       setCanInstall(false);
-      if (phaseRef.current === "install") goTo("menu");
+      if (phaseRef.current === "install") {
+        goTo("menu");
+        welcome();
+      }
     };
     window.addEventListener("beforeinstallprompt", onPrompt);
     window.addEventListener("appinstalled", onInstalled);
@@ -284,7 +292,7 @@ export function Game() {
       window.removeEventListener("beforeinstallprompt", onPrompt);
       window.removeEventListener("appinstalled", onInstalled);
     };
-  }, [goTo]);
+  }, [goTo, welcome]);
 
   /** Chrome instala con su propio aviso; en los demás se explican los pasos. */
   function install() {
@@ -305,11 +313,12 @@ export function Game() {
   }
 
   function askName(from: Phase) {
+    setNameState(null);
     setNameFrom(from);
     goTo("name");
   }
 
-  function closeRefund() {
+  function backToMenu() {
     goTo("menu");
     welcome();
   }
@@ -319,11 +328,17 @@ export function Game() {
     if (nameFrom === "menu") welcome();
   }
 
-  function submitName(event: FormEvent<HTMLFormElement>) {
+  async function submitName(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const saved = saveName(localStorage, String(new FormData(event.currentTarget).get("name")));
-    if (!saved) return;
-    setName(saved);
+    if (nameState === "saving") return;
+    const form = new FormData(event.currentTarget);
+    const key = form.get("key");
+    if (key) saveKey(localStorage, String(key));
+    setNameState("saving");
+    const result = await registerName(localStorage, String(form.get("name")));
+    if ("error" in result) return setNameState(result.error);
+    setNameState(null);
+    setName(result.name);
     void sendBest("levels");
     void sendBest("endless");
     closeName();
@@ -694,7 +709,13 @@ export function Game() {
                 // `select-text`: en iPhone, un campo dentro de algo no seleccionable no deja escribir.
                 className="min-h-12 w-full min-w-0 touch-auto border-2 border-(color:--ink) bg-white px-3 text-center text-2xl select-text placeholder:text-(color:--ink)/60 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#2858a0]"
               />
-              <GameButton main type="submit">{t.nameSave}</GameButton>
+              {nameState && nameState !== "saving" && (
+                <p role="alert" className="text-xl leading-5 text-(color:--accent)">{t.nameProblem[nameState]}</p>
+              )}
+              {nameState === "reserved" && (
+                <input name="key" type="password" autoComplete="current-password" aria-label={t.statsKey} placeholder={t.statsKey} onPointerDown={(event) => event.stopPropagation()} className="min-h-12 w-full min-w-0 touch-auto border-2 border-(color:--ink) bg-white px-3 text-center text-xl select-text focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#2858a0]" />
+              )}
+              <GameButton main type="submit">{nameState === "saving" ? t.nameSaving : t.nameSave}</GameButton>
               {name && <GameButton onClick={closeName}>{t.back}</GameButton>}
             </form>
           </Ticket>
@@ -885,7 +906,7 @@ export function Game() {
                 </li>
               ))}
             </ul>
-            <GameButton main onClick={closeRefund}>{t.thanks}</GameButton>
+            <GameButton main onClick={backToMenu}>{t.thanks}</GameButton>
           </Ticket>
         )}
         {phase === "install" && (
@@ -899,7 +920,7 @@ export function Game() {
                 </li>
               ))}
             </ol>
-            <GameButton onClick={() => goTo("menu")}>{t.later}</GameButton>
+            <GameButton onClick={backToMenu}>{t.later}</GameButton>
           </Ticket>
         )}
         {phase === "intro" && (

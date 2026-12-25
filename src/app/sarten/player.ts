@@ -1,10 +1,13 @@
 import type { GameId } from "@/shared/games/config";
+import type { NameResponse } from "@/shared/games/names";
+import { readKey } from "./stats";
 
 /** Nombre con el que se guardan los récords de este dispositivo, y lo que ya llegó al ranking. */
 export const NAME_LENGTH = 20;
 /** Cambiar esta clave hace que el juego vuelva a pedir el nombre a todo el mundo. */
-const NAME_KEY = "sarten:nombre-2";
-const OLD_NAME_KEY = "sarten:nombre";
+const NAME_KEY = "sarten:nombre-3";
+const OLD_NAME_KEYS = ["sarten:nombre-2", "sarten:nombre"];
+const TOKEN_KEY = "sarten:dispositivo";
 const sentKey = (game: GameId) => `sarten:enviado:${game}`;
 type Store = Pick<Storage, "getItem" | "setItem">;
 
@@ -13,16 +16,42 @@ const tidy = (name: string) => name.trim().replace(/\s+/g, " ").slice(0, NAME_LE
 export const readName = (store: Pick<Store, "getItem">) => tidy(store.getItem(NAME_KEY) ?? "");
 
 /** Nombre para proponer al pedirlo: el actual, o el que se usaba antes del reinicio. */
-export const suggestedName = (store: Pick<Store, "getItem">) => readName(store) || tidy(store.getItem(OLD_NAME_KEY) ?? "");
+export const suggestedName = (store: Pick<Store, "getItem">) => readName(store) || tidy(OLD_NAME_KEYS.map((key) => store.getItem(key)).find(Boolean) ?? "");
 
-/** Devuelve el nombre guardado, o "" si no había nada que guardar. */
-export function saveName(store: Store, typed: string) {
-  const name = tidy(typed);
-  if (name) store.setItem(NAME_KEY, name);
-  return name;
+/** Secreto de este dispositivo: demuestra que el nombre es suyo. */
+function readToken(store: Store) {
+  const saved = store.getItem(TOKEN_KEY);
+  if (saved) return saved;
+  const token = Array.from(crypto.getRandomValues(new Uint8Array(24)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  store.setItem(TOKEN_KEY, token);
+  return token;
 }
 
-async function post(game: GameId, entry: { name: string; score: number }) {
+export type NameProblem = "taken" | "reserved" | "invalid" | "offline";
+
+/** Registra el nombre y, solo si queda para este dispositivo, lo guarda. */
+export async function registerName(store: Store, typed: string, send = postName): Promise<{ name: string } | { error: NameProblem }> {
+  const name = tidy(typed);
+  if (!name) return { error: "invalid" };
+  try {
+    const answer = await send({ name, token: readToken(store) }, readKey(store));
+    if ("name" in answer) store.setItem(NAME_KEY, answer.name);
+    return answer;
+  } catch {
+    return { error: "offline" };
+  }
+}
+
+async function postName(body: { name: string; token: string }, key: string): Promise<NameResponse> {
+  const headers = new Headers({ "Content-Type": "application/json" });
+  // Solo hace falta para el nombre de quien administra.
+  if (/^[\x21-\x7e]+$/.test(key)) headers.set("Authorization", `Bearer ${key}`);
+  const res = await fetch("/api/names", { method: "POST", headers, body: JSON.stringify(body) });
+  if (!res.ok && ![400, 403, 409].includes(res.status)) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+async function post(game: GameId, entry: { name: string; score: number; token: string }) {
   const res = await fetch(`/api/games/${game}/scores`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -41,7 +70,7 @@ export async function sendRecord(store: Store, game: GameId, score: number, send
   const entry = { name, score };
   if (store.getItem(sentKey(game)) === JSON.stringify(entry)) return true;
   try {
-    await send(game, entry);
+    await send(game, { ...entry, token: readToken(store) });
   } catch {
     return false;
   }

@@ -10,6 +10,8 @@ export interface ScoreStore {
   /** Guarda el puntaje solo si mejora el que ya tenía ese nombre. */
   save(game: GameId, entry: ScoreEntry): Promise<void>;
   top(game: GameId): Promise<ScoreEntry[]>;
+  /** Quita el récord de un nombre. */
+  remove(game: GameId, name: string): Promise<void>;
   /** Todos los nombres guardados, del mejor al peor. */
   names(game: GameId): Promise<string[]>;
 }
@@ -28,6 +30,9 @@ export function createMemoryStore(): ScoreStore {
     },
     async top(game) {
       return sorted(game).slice(0, TOP);
+    },
+    async remove(game, name) {
+      data.get(game)?.delete(name);
     },
     async names(game) {
       return sorted(game).map(({ name }) => name);
@@ -51,6 +56,9 @@ export function createRedisStore(redis: Redis): ScoreStore {
       const entries: ScoreEntry[] = [];
       for (let i = 0; i < flat.length; i += 2) entries.push({ name: flat[i], score: Number(flat[i + 1]) });
       return entries;
+    },
+    async remove(game, name) {
+      await redis.zrem(key(game), name);
     },
     async names(game) {
       return redis.zrange<string[]>(key(game), 0, -1, { rev: true });
@@ -77,6 +85,9 @@ export function createFileStore(files: (game: GameId) => JsonFile<ScoreEntry[]>)
     },
     async top(game) {
       return (await all(game)).slice(0, TOP);
+    },
+    async remove(game, name) {
+      await updateFile(files(game), (saved) => (saved?.some((entry) => entry.name === name) ? saved.filter((entry) => entry.name !== name) : null));
     },
     async names(game) {
       return (await all(game)).map(({ name }) => name);
