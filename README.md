@@ -19,6 +19,12 @@ npm run typecheck
 npm run build
 ```
 
+## Publicar una versión
+
+- `main` es la versión pública: cada subida a `main` actualiza https://iatoms.vercel.app.
+- Las demás ramas generan un enlace privado para probar antes de publicar.
+- Para volver atrás, en Vercel: **Deployments** → la versión anterior → **Promote to Production**.
+
 ## Añadir una app
 
 1. Crea `src/app/<slug>/page.tsx`. La URL será `/<slug>`.
