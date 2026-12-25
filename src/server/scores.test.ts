@@ -1,20 +1,21 @@
 import { expect, test } from "vitest";
 import type { ScoreEntry } from "@/shared/games/config";
-import { createMemoryFile, type JsonFile } from "./json-file";
-import { createFileStore } from "./scores";
+import { createFileStore, type ScoreFiles } from "./scores";
 
 function fakeFiles() {
-  const file = createMemoryFile<ScoreEntry[]>();
+  let file: { entries: ScoreEntry[]; etag: string } | null = null;
   let writes = 0;
-  const counted: JsonFile<ScoreEntry[]> = {
-    read: file.read,
-    async write(data, etag) {
-      const done = await file.write(data, etag);
-      if (done) writes++;
-      return done;
+  const files: ScoreFiles = {
+    async read() {
+      return file && structuredClone(file);
+    },
+    async write(_game, entries, etag) {
+      if ((file?.etag ?? null) !== etag) return false;
+      file = { entries, etag: String(++writes) };
+      return true;
     },
   };
-  return { files: () => counted, writes: () => writes };
+  return { files, writes: () => writes };
 }
 
 test("los puntajes siguen ahí para otro servidor", async () => {
@@ -45,10 +46,10 @@ test("conserva los 100 mejores y no escribe los que no entran", async () => {
   for (let score = 1; score <= 101; score++) await store.save("sarten", { name: `J${score}`, score });
   await store.save("sarten", { name: "Tarde", score: 1 });
   expect(writes()).toBe(101);
-  expect(await store.names("sarten")).toHaveLength(100);
+  expect((await files.read("sarten"))?.entries).toHaveLength(100);
 });
 
 test("avisa si nunca consigue guardar", async () => {
-  const store = createFileStore(() => ({ read: async () => null, write: async () => false }));
+  const store = createFileStore({ read: async () => null, write: async () => false });
   await expect(store.save("sarten", { name: "Ana", score: 1 })).rejects.toThrow();
 }, 15_000);
