@@ -70,6 +70,10 @@ export function createSynth(ctx: BaseAudioContext) {
         tone(out, "square", hz, hz, time + i * 0.06, 0.14, 0.12);
       });
     },
+    playCoin(out: AudioNode, time: number) {
+      tone(out, "square", frequency("A5"), frequency("A5"), time, 0.06, 0.1);
+      tone(out, "square", frequency("D6"), frequency("D6"), time + 0.06, 0.2, 0.1);
+    },
     playExplosion(out: AudioNode, time: number) {
       noise(out, crunch, time, 1.1, 0.6);
       noise(out, hiss, time, 0.25, 0.35);
@@ -125,6 +129,9 @@ export function createSound() {
     },
     upgrade() {
       synth.playUpgrade(master, ctx.currentTime);
+    },
+    coin() {
+      synth.playCoin(master, ctx.currentTime);
     },
     explode() {
       stopMusic();

@@ -4,6 +4,7 @@ import { Volume2, VolumeX } from "lucide-react";
 import { Press_Start_2P } from "next/font/google";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Leaderboard } from "@/shared/games/leaderboard";
+import { addCoins, coinsFor, readCoins } from "./coins";
 import { draw, SCREEN_HEIGHT, SCREEN_WIDTH } from "./draw";
 import { createWorld, lift, STEP, step } from "./engine";
 import { EXPLOSION_SECONDS } from "./explosion";
@@ -16,6 +17,17 @@ const MUTED_KEY = "helicoptero:muted";
 
 type Phase = "ready" | "playing" | "exploding" | "over";
 
+function CoinIcon() {
+  return (
+    <svg viewBox="0 0 8 8" className="size-4" shapeRendering="crispEdges" aria-hidden="true">
+      <path fill="#0b0b14" d="M2 0h4v1h1v1h1v4h-1v1h-1v1h-4v-1h-1v-1h-1v-4h1v-1h1z" />
+      <path fill="#f8b800" d="M2 1h4v1h1v4h-1v1h-4v-1h-1v-4h1z" />
+      <path fill="#fcfcfc" d="M2 2h1v3h-1z" />
+      <path fill="#a86020" d="M4 2h1v4h-1z" />
+    </svg>
+  );
+}
+
 export function Game() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef(createWorld());
@@ -25,9 +37,11 @@ export function Game() {
   const [score, setScore] = useState(0);
   const soundRef = useRef<Sound | null>(null);
   const [muted, setMuted] = useState(false);
+  const [coins, setCoins] = useState(0);
 
   useEffect(() => {
     setMuted(localStorage.getItem(MUTED_KEY) === "1");
+    setCoins(readCoins(localStorage));
     const onVisibility = () => (document.hidden ? soundRef.current?.pause() : soundRef.current?.unlock());
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
@@ -93,9 +107,12 @@ export function Game() {
       while (pending >= STEP) {
         pending -= STEP;
         if (phaseRef.current !== "playing") continue;
-        const before = vehicleAt(world.score);
+        const before = world.score;
         step(world);
-        if (vehicleAt(world.score) !== before) soundRef.current?.upgrade();
+        const earned = coinsFor(world.score) - coinsFor(before);
+        if (earned > 0) setCoins(addCoins(localStorage, earned));
+        if (vehicleAt(world.score) !== vehicleAt(before)) soundRef.current?.upgrade();
+        else if (earned > 0) soundRef.current?.coin();
       }
       if (phaseRef.current === "playing") {
         setScore(world.score);
@@ -137,6 +154,10 @@ export function Game() {
         />
         <p className="absolute inset-x-0 top-4 text-3xl">{score}</p>
         <p className="absolute inset-x-0 top-15 text-[10px]">{vehicleAt(score).name}</p>
+        <p className="absolute top-5 left-2 flex items-center gap-1 text-xs" aria-label={`${coins} monedas`}>
+          <CoinIcon />
+          {coins}
+        </p>
         {phase === "ready" && (
           <p className="absolute inset-x-4 bottom-1/4 text-xs leading-6">Toca la pantalla o pulsa espacio para volar</p>
         )}
@@ -144,6 +165,9 @@ export function Game() {
           <div className="absolute inset-0 grid place-content-center">
             <div className="grid gap-4 border-4 border-white bg-black px-4 py-5">
               <p>¡Chocaste!</p>
+              <p className="flex items-center justify-center gap-2 text-xs text-[#f8b800]">
+                <CoinIcon />+{coinsFor(score)} {coinsFor(score) === 1 ? "moneda" : "monedas"}
+              </p>
               <p className="text-[10px] leading-5">Toca para volver a jugar</p>
             </div>
           </div>
