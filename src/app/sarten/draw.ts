@@ -1,7 +1,7 @@
 import type { Cookware } from "./cookware";
 import { type Recipe, TONES, toneOf } from "./eggs";
 import { ACTION_SECONDS, ENTER_SECONDS, type Flame, isFailure, judge, LEAVE_SECONDS, LIVES, mostCooked, type Pan, type World } from "./engine";
-import { drawFeather, drawHen, type Mood, type Scarf } from "./hen";
+import { drawFeather, drawHen, type Mood } from "./hen";
 import type { Level } from "./levels";
 import type { PowerId } from "./powers";
 
@@ -80,7 +80,9 @@ export type Kitchen = {
   /** Fondo de la guía de colores. */
   guide: string;
   pin: string;
-  scarf?: Scarf;
+  /** Quien vigila la cocina, y cómo se ve cada vida. */
+  cook: typeof drawHen;
+  life: typeof drawFeather;
   /** Tela que forra el mango de la sartén de hierro. */
   cloth?: Pick<Cookware["colors"], "handle" | "stripe">;
 };
@@ -178,7 +180,7 @@ function drawStove(ctx: Ctx, spots: readonly Spot[], flames: readonly Flame[]) {
   for (const [dx, dy] of [[-9, -3], [-6, 7], [8, -6], [7, 6], [0, -10], [2, 10]]) rect(ctx, "#6890c8", PLATE.x + dx, PLATE.y + dy, 1, 1);
 }
 
-export const diner: Kitchen = { floor: drawFloor, stove: drawStove, paperShade: "#6898ac", guide: "#3c6470", pin: "#d8402c" };
+export const diner: Kitchen = { floor: drawFloor, stove: drawStove, paperShade: "#6898ac", guide: "#3c6470", pin: "#d8402c", cook: drawHen, life: drawFeather };
 
 /** Las llamas asoman alrededor de la sartén. */
 function drawFlames(ctx: Ctx, { x: cx, y: cy, r }: Spot, flame: Flame, time: number) {
@@ -394,10 +396,10 @@ export function drawGame(ctx: Ctx, margin: Margin, world: World, plated: Recipe 
   const pot = { ...cookware, colors: { ...cookware.colors, ...cloth } };
   kitchen.floor(ctx, margin);
   const watched = spots[mostCooked(world)];
-  drawHen(ctx, 23, 23, moodOf(world), watched.x > 60 ? 1 : 0, time, kitchen.scarf);
+  kitchen.cook(ctx, 23, 23, moodOf(world), watched.x > 60 ? 1 : 0, time);
   drawPaper(ctx, 58, 0, 74, 41, kitchen.paperShade);
   drawPin(ctx, 95, kitchen.pin);
-  for (let i = 0; i < LIVES; i++) drawFeather(ctx, 155 + i * 9, 40, i < world.lives);
+  for (let i = 0; i < LIVES; i++) kitchen.life(ctx, 155 + i * 9, 40, i < world.lives);
   kitchen.stove(ctx, spots, pans.map((pan) => pan.flame));
   drawPaper(ctx, 10, 253, 60, 21, kitchen.paperShade);
   if (plated) drawEgg(ctx, plated, 1, 3, { x: PLATE.x, y: PLATE.y, scale: 0.34 });

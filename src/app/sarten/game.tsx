@@ -538,7 +538,7 @@ export function Game() {
         height={SCREEN_HEIGHT}
         className="absolute top-1/2 left-1/2 h-[calc(var(--u)*280)] w-[calc(var(--u)*180)] max-w-none -translate-1/2 [image-rendering:pixelated]"
         role="img"
-        aria-label={t.canvas}
+        aria-label={endless ? t.endlessCanvas : t.canvas}
       />
       <main
         lang={lang}
@@ -676,7 +676,7 @@ export function Game() {
         )}
         {inGame && (
           <>
-            <p className="sr-only" role="status">{t.feathers(hud.lives)}</p>
+            <p className="sr-only" role="status">{endless ? t.stars(hud.lives) : t.feathers(hud.lives)}</p>
             <div className="absolute top-0 left-[32.2%] grid h-[14.8%] w-[41.1%] place-content-center leading-none">
               <p className="text-[calc(var(--u)*10.8)]">{endless ? t.endless : t.level(level)}</p>
               <p data-testid="score" className="text-[calc(var(--u)*19.8)] leading-[0.75] text-(color:--accent)">{hud.score}</p>
@@ -809,9 +809,9 @@ export function Game() {
           </Ticket>
         )}
         {phase === "over" && (
-          <Ticket title={t.over}>
+          <Ticket title={endless ? t.endlessOver : t.over}>
             <p className="text-2xl leading-6">
-              {t.overDetail}<br />
+              {endless ? t.endlessOverDetail : t.overDetail}<br />
               {t.best(best[mode])}
             </p>
             {hud.coins > 0 && <CoinsEarned text={t.coins(hud.coins)} />}

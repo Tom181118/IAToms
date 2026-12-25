@@ -6,8 +6,7 @@ type Ctx = CanvasRenderingContext2D;
 const INK = "#3a2030";
 const FEATHER = "#c8683c";
 const LIGHT = "#e89860";
-const SCARF = { base: "#d8402c", dark: "#a02818" };
-export type Scarf = typeof SCARF;
+const SCARF = "#d8402c";
 
 function rect(ctx: Ctx, color: string, x: number, y: number, w: number, h: number) {
   ctx.fillStyle = color;
@@ -47,7 +46,7 @@ function drawEyes(ctx: Ctx, x: number, y: number, mood: Mood, look: number, blin
 }
 
 /** `x`, `y` es el centro de la cabeza. `look` va de -1 a 1: hacia qué lado mira. */
-export function drawHen(ctx: Ctx, x: number, y: number, mood: Mood, look: number, time: number, scarf: Scarf = SCARF) {
+export function drawHen(ctx: Ctx, x: number, y: number, mood: Mood, look: number, time: number) {
   const beat = mood === "happy" ? Math.floor(time * 8) % 2 : Math.floor(time * 1.5) % 2;
   const top = y - (mood === "happy" ? beat * 2 : 0) + (mood === "angry" ? Math.floor(time * 16) % 2 : 0);
   // Cuerpo y alas
@@ -67,8 +66,8 @@ export function drawHen(ctx: Ctx, x: number, y: number, mood: Mood, look: number
   // Cabeza y pañuelo de lunares
   oval(ctx, INK, x, top, 13, 12);
   oval(ctx, FEATHER, x, top, 12, 11);
-  oval(ctx, scarf.base, x, top, 12, 11, -11, -4);
-  rect(ctx, scarf.dark, x - 11, top - 4, 23, 1);
+  oval(ctx, SCARF, x, top, 12, 11, -11, -4);
+  rect(ctx, "#a02818", x - 11, top - 4, 23, 1);
   for (const [dx, dy] of [[-7, -7], [-2, -9], [3, -7], [7, -6], [-3, -6]]) rect(ctx, "#fff8e4", x + dx, top + dy, 2, 1);
   drawEyes(ctx, x, top, mood, Math.round(look), Math.floor(time * 4) % 14 === 0);
   // Pico
@@ -80,9 +79,9 @@ export function drawHen(ctx: Ctx, x: number, y: number, mood: Mood, look: number
   for (const side of [-1, 1]) {
     rect(ctx, "#f08868", x + side * 9 - 1, top + 4, 3, 2);
     oval(ctx, INK, x + side * 5, top + 13, 4, 3);
-    oval(ctx, scarf.base, x + side * 5, top + 13, 3, 2);
+    oval(ctx, SCARF, x + side * 5, top + 13, 3, 2);
   }
-  rect(ctx, scarf.dark, x - 1, top + 11, 3, 4);
+  rect(ctx, "#a02818", x - 1, top + 11, 3, 4);
   if (mood === "worried") {
     rect(ctx, "#48a8d8", x + 14, top - 6 + beat * 2, 2, 4);
     rect(ctx, "#fff8e4", x + 14, top - 5 + beat * 2, 1, 1);

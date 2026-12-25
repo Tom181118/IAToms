@@ -1,5 +1,5 @@
 import { type Ctx, disc, drawPaper, drawPin, type Kitchen, type Margin, PLATE, rect, SCREEN_HEIGHT, SCREEN_WIDTH, STOVE } from "./draw";
-import { drawHen } from "./hen";
+import { drawChef, drawStar } from "./chef";
 
 /** La cocina del modo infinito: isla de mármol y roble, latón, grifo negro y sol de tarde en la pared. */
 type Rgb = readonly [number, number, number];
@@ -290,7 +290,6 @@ function drawDust(ctx: Ctx, margin: Margin, time: number) {
   }
 }
 
-const SCARF = { base: "#6c7a48", dark: "#465230" };
 const PAPER_SHADE = "#6e6256";
 
 /** Portada del modo infinito. `shift` son los píxeles que está corrida al pasar de un modo a otro. */
@@ -300,7 +299,7 @@ export function drawLoft(ctx: Ctx, margin: Margin, time: number, shift: number) 
   ctx.drawImage(bakedRoom(margin), -margin.x, -margin.y);
   drawDust(ctx, margin, time);
   drawLamp(ctx, margin);
-  drawHen(ctx, 34, 97, Math.floor(time / 2.4) % 3 === 1 ? "happy" : "calm", 1, time, SCARF);
+  drawChef(ctx, 34, 89, Math.floor(time / 2.4) % 3 === 1 ? "happy" : "calm", 1, time);
   ctx.drawImage(bakedIsland(margin), -margin.x, -margin.y);
   drawIngredients(ctx);
   drawFaucet(ctx);
@@ -339,8 +338,17 @@ export const loft: Kitchen = {
   paperShade: PAPER_SHADE,
   guide: "#7a6b5a",
   pin: BRASS.base,
-  scarf: SCARF,
-  cloth: { handle: SCARF.base, stripe: "#a8b084" },
+  cook(ctx, ...pose) {
+    // Está detrás de la encimera: de la estufa para abajo no se ve.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-40, -40, 120, 40 + STOVE.top - 2);
+    ctx.clip();
+    drawChef(ctx, ...pose);
+    ctx.restore();
+  },
+  life: drawStar,
+  cloth: { handle: "#6c7a48", stripe: "#a8b084" },
   floor(ctx, margin) {
     ctx.setTransform(1, 0, 0, 1, margin.x, margin.y);
     ctx.drawImage(bakedCounter(margin), -margin.x, -margin.y);
