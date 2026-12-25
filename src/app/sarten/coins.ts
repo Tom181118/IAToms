@@ -9,9 +9,9 @@ export function readCoins(store: Pick<Store, "getItem">) {
   return Number.isSafeInteger(saved) && saved > 0 ? saved : 0;
 }
 
-/** Suma las monedas de los huevos servidos y devuelve el total. */
-export function earnCoins(store: Store, eggs: number) {
-  const total = readCoins(store) + eggs * COINS_PER_EGG;
+/** Suma monedas y devuelve el total. */
+export function earnCoins(store: Store, coins: number) {
+  const total = readCoins(store) + coins;
   store.setItem(COINS_KEY, String(total));
   return total;
 }

@@ -9,11 +9,12 @@ import { CoinIcon } from "./coin-icon";
 import { earnCoins, readCoins } from "./coins";
 import { ColorGuide } from "./color-guide";
 import { type Cookware, cookwares, readOwned, readSelected, takeCookware } from "./cookware";
-import { drawCoinGain, drawGame, drawTitle, layoutFor, panAt, SCREEN_HEIGHT, SCREEN_WIDTH } from "./draw";
+import { drawCoinGain, drawGame, drawSprinkle, drawTitle, layoutFor, panAt, SCREEN_HEIGHT, SCREEN_WIDTH } from "./draw";
 import { type Recipe, recipes } from "./eggs";
-import { act, createWorld, LEAVE_SECONDS, mostCooked, STEP, step, type Verdict, type World } from "./engine";
+import { act, createWorld, LEAVE_SECONDS, mostCooked, revive, STEP, step, type Verdict, type World } from "./engine";
 import { LAST_LEVEL, levelConfig, newsFor, readUnlocked, unlockAfter } from "./levels";
-import { CookwareList } from "./shop";
+import { buyPower, EMPTY_STOCK, type Power, readSeasoned, readStock, saveSeasoned, SEASONED_EGGS, spendPower } from "./powers";
+import { PowerIcon, Shop } from "./shop";
 import { createSound, type Sound } from "./sound";
 import { type Lang, newsText, readLang, saveLang, texts } from "./texts";
 
@@ -61,6 +62,9 @@ const readHud = (world: World) => ({
   lives: world.lives,
   streak: world.streak,
   served: world.served,
+  coins: world.coins,
+  seasoned: world.seasoned,
+  autoServe: world.autoServe,
   recipe: world.pans[0].recipe.id,
   stage: world.pans[0].stage,
   verdicts: world.pans.map((pan) => (pan.phase === "acting" || pan.phase === "leaving" ? pan.verdict : null)),
@@ -79,6 +83,8 @@ export function Game() {
   const worldRef = useRef(createWorld());
   /** Cuándo cae en el plato el último huevo servido. */
   const coinAt = useRef(Number.NEGATIVE_INFINITY);
+  const coinGain = useRef(1);
+  const sprinkledAt = useRef(Number.NEGATIVE_INFINITY);
   const platedRef = useRef<Recipe | null>(null);
   const phaseRef = useRef<Phase>("menu");
   const soundRef = useRef<Sound | null>(null);
@@ -91,11 +97,15 @@ export function Game() {
   const [coins, setCoins] = useState(0);
   const cookwareRef = useRef(cookwares[0]);
   const [cookware, setCookware] = useState(cookwares[0]);
+  const [stock, setStock] = useState(EMPTY_STOCK);
+  /** Usar el servido automático en la partida que va a empezar. */
+  const [wantsAuto, setWantsAuto] = useState(false);
   const [owned, setOwned] = useState<readonly Cookware[]>([cookwares[0]]);
   const [lang, setLang] = useState<Lang>("es");
   const t = texts[lang];
 
-  const refreshCookware = useCallback(() => {
+  const refreshShop = useCallback(() => {
+    setStock(readStock(localStorage));
     cookwareRef.current = readSelected(localStorage);
     setCookware(cookwareRef.current);
     setOwned(readOwned(localStorage));
@@ -105,7 +115,7 @@ export function Game() {
   useEffect(() => {
     setMuted(localStorage.getItem(MUTED_KEY) === "1");
     setBest(readBest());
-    refreshCookware();
+    refreshShop();
     setLang(readLang(localStorage));
     setUnlocked(readUnlocked(localStorage));
     const onVisibility = () => (document.hidden ? soundRef.current?.pause() : soundRef.current?.unlock());
@@ -115,7 +125,7 @@ export function Game() {
       soundRef.current?.close();
       soundRef.current = null;
     };
-  }, [refreshCookware]);
+  }, [refreshShop]);
 
   const wakeSound = useCallback(() => {
     if (!soundRef.current) {
@@ -147,6 +157,9 @@ export function Game() {
   /** Prepara un nivel. Al pasar de uno a otro se conservan los puntos. */
   function prepare(next: number, score = 0) {
     worldRef.current = createWorld(next, score, readSelected(localStorage));
+    worldRef.current.seasoned = readSeasoned(localStorage);
+    setWantsAuto(false);
+    sprinkledAt.current = Number.NEGATIVE_INFINITY;
     platedRef.current = null;
     coinAt.current = Number.NEGATIVE_INFINITY;
     setLevel(next);
@@ -156,32 +169,66 @@ export function Game() {
 
   function take(chosen: Cookware) {
     if (takeCookware(localStorage, chosen) === "bought") wakeSound().buy();
-    refreshCookware();
+    refreshShop();
+  }
+
+  function buy(power: Power) {
+    if (buyPower(localStorage, power)) wakeSound().buy();
+    refreshShop();
+  }
+
+  function season() {
+    const world = worldRef.current;
+    if (phaseRef.current !== "playing" || world.status !== "playing" || world.seasoned > 0) return;
+    if (!spendPower(localStorage, "condimentos")) return;
+    world.seasoned = SEASONED_EGGS;
+    saveSeasoned(localStorage, SEASONED_EGGS);
+    sprinkledAt.current = performance.now();
+    wakeSound().shake();
+    refreshShop();
+  }
+
+  function continueWithFeather() {
+    if (phaseRef.current !== "over" || !spendPower(localStorage, "pluma")) return;
+    revive(worldRef.current);
+    refreshShop();
+    start();
   }
 
   function start() {
+    if (wantsAuto && spendPower(localStorage, "auto")) {
+      worldRef.current.autoServe = true;
+      refreshShop();
+    }
+    setWantsAuto(false);
     goTo("playing");
     wakeSound().startMusic();
   }
+
+  /** Guarda las monedas de un huevo recién servido y prepara su "+1" o "+2". */
+  const collect = useCallback((earned: number) => {
+    if (earned <= 0) return;
+    setCoins(earnCoins(localStorage, earned));
+    saveSeasoned(localStorage, worldRef.current.seasoned);
+    coinGain.current = earned;
+    coinAt.current = performance.now() + LEAVE_SECONDS * 1000;
+    soundRef.current?.coin(LEAVE_SECONDS);
+  }, []);
 
   const cook = useCallback((index: number) => {
     if (phaseRef.current !== "playing") return;
     const world = worldRef.current;
     const pan = world.pans[index];
     const sound = wakeSound();
-    const servedBefore = world.served;
+    const coinsBefore = world.coins;
     const verdict = act(world, index);
     if (!verdict) return;
-    if (world.served > servedBefore) {
-      setCoins(earnCoins(localStorage, world.served - servedBefore));
-      coinAt.current = performance.now() + LEAVE_SECONDS * 1000;
-      sound.coin(LEAVE_SECONDS);
-    }
+    collect(world.coins - coinsBefore);
     if (verdict === "perfect") sound.perfect();
     else if (verdict === "good") sound.good();
     else sound.fail();
     if (pan.phase === "acting" && pan.recipe.id !== "frito") sound.stir();
-  }, [wakeSound]);
+  }, [wakeSound, collect]);
 
   function onPointerDown(event: PointerEvent) {
     const box = canvasRef.current?.getBoundingClientRect();
@@ -240,10 +287,13 @@ export function Game() {
         if (!playing || world.status !== "playing") continue;
         const landing = world.pans.find((pan) => pan.phase === "leaving" && pan.stage === 1 && (pan.verdict === "good" || pan.verdict === "perfect"));
         const recipe = landing?.recipe ?? null;
+        const coinsBefore = world.coins;
         for (const event of step(world)) {
           if (event === "burnt") soundRef.current?.fail();
+          else if (event === "served") soundRef.current?.perfect();
           else soundRef.current?.crack();
         }
+        collect(world.coins - coinsBefore);
         if (landing && landing.phase !== "leaving") platedRef.current = recipe;
       }
       if (playing) {
@@ -260,13 +310,14 @@ export function Game() {
       if (title) drawTitle(ctx!, cookwareRef.current, now / 1000);
       else {
         drawGame(ctx!, world, platedRef.current, now / 1000);
-        drawCoinGain(ctx!, (now - coinAt.current) / 1000);
+        drawSprinkle(ctx!, world.pans.length, (now - sprinkledAt.current) / 1000);
+        drawCoinGain(ctx!, coinGain.current, (now - coinAt.current) / 1000);
       }
       frame = requestAnimationFrame(loop);
     }
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
-  }, [goTo]);
+  }, [goTo, collect]);
 
   const config = levelConfig(level);
   const news = newsFor(level);
@@ -325,8 +376,7 @@ export function Game() {
               {t.shop}
               <span className="flex items-center gap-1.5 text-2xl text-[#3a2030]"><CoinIcon className="size-6" /> {t.coins(coins)}</span>
             </h2>
-            <CookwareList t={t} coins={coins} owned={owned} selected={cookware} onTake={take} />
-            <p className="bg-[#fff8e4] text-lg leading-none">{t.shopTip}</p>
+            <Shop t={t} coins={coins} owned={owned} selected={cookware} onTake={take} stock={stock} onBuy={buy} />
             <GameButton onClick={() => goTo("menu")}>{t.back}</GameButton>
           </div>
         )}
@@ -395,11 +445,11 @@ export function Game() {
               <p data-testid="score" className="text-[11cqw] leading-[0.75] text-[#d8402c]">{hud.score}</p>
               <p className="text-[6cqw]">{hud.served}/{config.goal} {t.eggs}</p>
             </div>
-            <div className="absolute top-[90.4%] left-[5.6%] grid h-[7.5%] w-[48.9%] content-center px-[2%] text-left text-[6cqw] leading-none">
+            <div className="absolute top-[90.4%] left-[5.6%] grid h-[7.5%] w-[33.3%] content-center pl-[1.5%] text-left text-[5.6cqw] leading-none">
               {config.pans === 1 ? (
-                <p>
+                <p className="whitespace-nowrap">
                   {t.recipes[hud.recipe].name}
-                  <b className="block text-[7cqw] leading-[0.9] text-[#d8402c]">{hud.stage === 0 ? t.recipes[hud.recipe].action : t.serve}</b>
+                  <b className="block text-[6.6cqw] leading-[0.9] whitespace-nowrap text-[#d8402c]">{hud.stage === 0 ? t.recipes[hud.recipe].action : hud.autoServe ? t.selfServe : t.serve}</b>
                 </p>
               ) : (
                 <p className="leading-[0.95]">{t.waitColor[0]}<br />{t.waitColor[1]}</p>
@@ -417,6 +467,31 @@ export function Game() {
             <CoinIcon className="size-[7cqw]" />
             {coins}
           </p>
+        )}
+        {phase === "playing" && (hud.seasoned > 0 || stock.condimentos > 0) && (
+          <button
+            type="button"
+            aria-label={hud.seasoned > 0 ? t.seasonedLeft(hud.seasoned) : t.season(stock.condimentos)}
+            disabled={hud.seasoned > 0}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              season();
+              if (event.detail > 0) event.currentTarget.blur();
+            }}
+            className={cn(
+              "absolute bottom-[1.2%] left-[40.5%] grid size-11 place-items-center border-2 border-[#3a2030] leading-none",
+              hud.seasoned > 0 ? "bg-[#d8402c] text-[#fff8e4]" : "bg-[#f8c84c] hover:bg-[#fce08c]",
+            )}
+          >
+            {hud.seasoned > 0 ? (
+              <span className="text-xl leading-[0.8]">x2<br /><span className="text-base leading-none">{hud.seasoned}</span></span>
+            ) : (
+              <>
+                <PowerIcon id="condimentos" className="size-9" />
+                <span className="absolute -top-2 -right-2 grid min-w-5 place-items-center border-2 border-[#3a2030] bg-[#fff8e4] px-0.5 text-base leading-none">{stock.condimentos}</span>
+              </>
+            )}
+          </button>
         )}
         {phase === "playing" &&
           layoutFor(config.pans).map((spot, i) => {
@@ -451,6 +526,17 @@ export function Game() {
                 <p className="text-xl leading-5">{t.introTip}</p>
               </>
             )}
+            {stock.auto > 0 && (
+              <GameButton
+                aria-pressed={wantsAuto}
+                className={cn("flex items-center gap-2 px-2 text-left text-xl leading-none", wantsAuto && "bg-[#f8c84c]")}
+                onClick={() => setWantsAuto(!wantsAuto)}
+              >
+                <PowerIcon id="auto" className="size-8" />
+                <span className="flex-1">{t.powers.auto.name} ({stock.auto})</span>
+                <span aria-hidden="true" className="grid size-6 place-items-center border-2 border-[#3a2030] bg-[#fff8e4]">{wantsAuto && <span className="size-3 bg-[#d8402c]" />}</span>
+              </GameButton>
+            )}
             <GameButton main onClick={start}>{t.cook}</GameButton>
           </Ticket>
         )}
@@ -460,7 +546,7 @@ export function Game() {
               {finished ? t.finishedDetail : t.wonLevel(level)}<br />
               {t.points(hud.score)}
             </p>
-            <CoinsEarned text={t.coins(hud.served)} />
+            <CoinsEarned text={t.coins(hud.coins)} />
             {!finished && <GameButton main onClick={() => prepare(level + 1, hud.score)}>{t.next}</GameButton>}
             <GameButton onClick={() => goTo("menu")}>{t.menu}</GameButton>
           </Ticket>
@@ -471,7 +557,12 @@ export function Game() {
               {t.overDetail}<br />
               {t.best(best)}
             </p>
-            {hud.served > 0 && <CoinsEarned text={t.coins(hud.served)} />}
+            {hud.coins > 0 && <CoinsEarned text={t.coins(hud.coins)} />}
+            {stock.pluma > 0 && (
+              <GameButton className="flex items-center justify-center gap-1 bg-[#f8c84c] px-1 text-xl hover:bg-[#fce08c]" onClick={continueWithFeather}>
+                <PowerIcon id="pluma" className="size-8" /> {t.useFeather(stock.pluma)}
+              </GameButton>
+            )}
             <GameButton main onClick={() => prepare(level)}>{t.retry}</GameButton>
             <GameButton onClick={() => goTo("menu")}>{t.menu}</GameButton>
           </Ticket>

@@ -3,6 +3,7 @@ import { type Recipe, recipes, TONES, toneOf } from "./eggs";
 import { ACTION_SECONDS, ENTER_SECONDS, type Flame, isFailure, judge, LEAVE_SECONDS, LIVES, mostCooked, type Pan, type World } from "./engine";
 import { drawFeather, drawHen, type Mood } from "./hen";
 import type { Level } from "./levels";
+import type { PowerId } from "./powers";
 
 /** La cocina vista desde arriba. */
 export const SCREEN_WIDTH = 180;
@@ -365,7 +366,7 @@ export function drawGame(ctx: Ctx, world: World, plated: Recipe | null, time: nu
   drawPaper(ctx, 58, 0, 74, 41);
   for (let i = 0; i < LIVES; i++) drawFeather(ctx, 155 + i * 9, 40, i < world.lives);
   drawStove(ctx, spots, pans.map((pan) => pan.flame));
-  drawPaper(ctx, 10, 253, 88, 21);
+  drawPaper(ctx, 10, 253, 60, 21);
   if (plated) drawEgg(ctx, plated, 1, 3, { x: PLATE.x, y: PLATE.y, scale: 0.34 });
   pans.forEach((pan, i) => {
     drawFlames(ctx, spots[i], pan.flame, time);
@@ -375,18 +376,119 @@ export function drawGame(ctx: Ctx, world: World, plated: Recipe | null, time: nu
     drawCookware(ctx, world.cookware, { ...spots[i], x: spots[i].x + kick });
   });
   pans.forEach((pan, i) => drawGuide(ctx, spots[i].guide, pan));
+  const contents = (pan: Pan, i: number) => {
+    drawContents(ctx, spots[i], pan, config, time);
+    if (world.seasoned > 0 && pan.phase === "cooking") drawSpices(ctx, spots[i], 26);
+  };
   // Lo que vuela se dibuja al final, por encima de las demás sartenes.
   const flying = (pan: Pan) => pan.phase === "leaving";
-  pans.forEach((pan, i) => !flying(pan) && drawContents(ctx, spots[i], pan, config, time));
-  pans.forEach((pan, i) => flying(pan) && drawContents(ctx, spots[i], pan, config, time));
+  pans.forEach((pan, i) => !flying(pan) && contents(pan, i));
+  pans.forEach((pan, i) => flying(pan) && contents(pan, i));
 }
 
-/** "+1" que sube desde el plato. `age` son los segundos desde que cayó el huevo. */
-export function drawCoinGain(ctx: Ctx, age: number) {
+const SPICES = ["#fff8e4", "#d8402c", "#48a838", "#3a2030", "#f8b800"];
+/** Número fijo entre 0 y 1 para cada especia, para que no salte entre cuadros. */
+const scatter = (i: number) => (Math.sin(i * 127.1) * 43758.5) % 1 * 0.5 + 0.5;
+
+/** Especias posadas sobre el huevo de una sartén. */
+function drawSpices(ctx: Ctx, { x, y, r }: Spot, count: number) {
+  for (let i = 0; i < count; i++) {
+    const angle = i * 2.4;
+    const far = Math.sqrt(scatter(i + 1)) * r * 0.42;
+    rect(ctx, SPICES[i % SPICES.length], x + Math.cos(angle) * far, y + Math.sin(angle) * far, i % 3 ? 1 : 2, 1);
+  }
+}
+
+/** Salero inclinado, con la tapa abajo a la izquierda. `size` 1 es el grande. */
+function drawShaker(ctx: Ctx, x: number, y: number, size: number) {
+  const parts = (grow: number, colors: readonly [string, string, string]) => {
+    const r = Math.round(9 * size);
+    for (let i = 0; i <= 14; i++) {
+      const color = i < 4 ? colors[0] : i < 10 ? colors[1] : colors[2];
+      disc(ctx, color, Math.round(x + i * 1.3 * size), Math.round(y - i * 1.3 * size), r - (i < 4 ? 1 : 0) + grow);
+    }
+  };
+  parts(1, [INK, INK, INK]);
+  // El vidrio va detrás y la tapa delante, así que se pinta de arriba abajo.
+  const r = Math.round(9 * size);
+  for (let i = 14; i >= 0; i--) {
+    const color = i > 9 ? "#d4eef8" : i > 4 ? "#d8402c" : i > 3 ? INK : "#c4d0dc";
+    disc(ctx, color, Math.round(x + i * 1.3 * size), Math.round(y - i * 1.3 * size), r - (i < 4 ? 1 : 0));
+  }
+  for (const [dx, dy] of [[-4, 0], [0, 4], [-1, -1], [-4, 4], [3, 3]]) rect(ctx, INK, x + dx * size, y + dy * size, 1 + size, 1 + size);
+}
+
+export const SPRINKLE_SECONDS = 2;
+
+/** El salero recorre la estufa agitándose y las especias caen en cada sartén. `age` son los segundos desde que se activó. */
+export function drawSprinkle(ctx: Ctx, pans: number, age: number) {
+  if (age < 0 || age > SPRINKLE_SECONDS) return;
+  const spots = layoutFor(pans);
+  const route = (t: number) => {
+    const at = Math.min(0.999, Math.max(0, t / 1.4)) * spots.length;
+    const s = spots[Math.floor(at)];
+    const wave = Math.sin(t * 38);
+    return { x: s.x + s.r * (0.25 + (at % 1) * 0.35) + wave * 3, y: s.y - s.r * 0.55 + wave * 4 };
+  };
+  const grains = 110;
+  for (let i = 0; i < grains; i++) {
+    const born = (i / grains) * 1.4;
+    const fall = (age - born) / 0.4;
+    if (fall < 0 || fall > 1.4) continue;
+    const from = route(born);
+    const s = spots[Math.min(spots.length - 1, Math.floor((born / 1.4) * spots.length))];
+    const angle = i * 2.4;
+    const far = Math.sqrt(scatter(i)) * s.r * 0.75;
+    const t = Math.min(1, fall);
+    const size = t < 1 ? 2 : 1;
+    rect(ctx, SPICES[i % SPICES.length], from.x - 4 + (s.x + Math.cos(angle) * far - from.x + 4) * t, from.y + 5 + (s.y + Math.sin(angle) * far - from.y - 5) * t, size, size);
+  }
+  if (age > 1.6) return;
+  const { x, y } = route(age);
+  // Entra y sale por arriba a la derecha.
+  const away = Math.max(0, 0.15 - age, age - 1.45) * 500;
+  drawShaker(ctx, Math.round(x + away), Math.round(y - away), 1);
+}
+
+/** Dibujo de cada poder para la tienda, en un cuadro de 32 por 32. */
+export function drawPowerIcon(ctx: Ctx, id: PowerId) {
+  if (id === "pluma") {
+    for (let i = 0; i < 20; i++) {
+      const w = i < 14 ? Math.round(Math.sin(((i + 2) / 16) * Math.PI) * 6) : 0;
+      rect(ctx, INK, 22 - i - w - 1, 5 + i - 1, w * 2 + 3, 3);
+    }
+    for (let i = 0; i < 14; i++) {
+      const w = Math.round(Math.sin(((i + 2) / 16) * Math.PI) * 6);
+      rect(ctx, "#c8683c", 22 - i - w, 5 + i, w + 1, 1);
+      rect(ctx, "#e89860", 23 - i, 5 + i, w, 1);
+    }
+    for (let i = 0; i < 20; i++) rect(ctx, i < 14 ? "#fff8e4" : INK, 22 - i, 5 + i, 1, 2);
+    return;
+  }
+  if (id === "condimentos") return drawShaker(ctx, 10, 21, 0.85);
+  // Campana de servir sobre su bandeja
+  for (let y = 0; y <= 13; y++) {
+    const half = Math.round(12 * Math.sqrt(1 - ((13 - y) / 14) ** 2));
+    rect(ctx, INK, 16 - half - 1, 9 + y - 1, half * 2 + 2, 2);
+  }
+  for (let y = 1; y <= 13; y++) {
+    const half = Math.round(12 * Math.sqrt(1 - ((13 - y) / 14) ** 2));
+    rect(ctx, "#c4d0dc", 16 - half, 9 + y, half * 2, 1);
+    rect(ctx, "#fcfcfc", 16 - Math.round(half * 0.6), 9 + y, 3, 1);
+  }
+  disc(ctx, INK, 16, 6, 3);
+  disc(ctx, "#f8b800", 16, 6, 2);
+  rect(ctx, INK, 1, 23, 30, 4);
+  rect(ctx, "#f8c84c", 2, 24, 28, 2);
+}
+
+/** "+1" o "+2" que sube desde el plato. `age` son los segundos desde que cayó el huevo. */
+export function drawCoinGain(ctx: Ctx, coins: number, age: number) {
   if (age < 0 || age > 0.8) return;
   const x = PLATE.x - 8;
   const y = Math.round(PLATE.y - 16 - age * 22);
-  const plus = [[0, 3, 5, 1], [2, 1, 1, 5], [8, 0, 2, 7], [7, 1, 1, 1], [7, 6, 4, 1]];
+  const digit = coins > 1 ? [[7, 0, 5, 1], [11, 0, 1, 4], [7, 3, 5, 1], [7, 3, 1, 4], [7, 6, 5, 1]] : [[8, 0, 2, 7], [7, 1, 1, 1], [7, 6, 4, 1]];
+  const plus = [[0, 3, 5, 1], [2, 1, 1, 5], ...digit];
   for (const [dx, dy, w, h] of plus) rect(ctx, INK, x + dx - 1, y + dy - 1, w + 2, h + 2);
   for (const [dx, dy, w, h] of plus) rect(ctx, "#f8d048", x + dx, y + dy, w, h);
   disc(ctx, INK, x + 17, y + 3, 5);

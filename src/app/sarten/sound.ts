@@ -164,6 +164,10 @@ export function createSound() {
       tone(master, "square", 988, 988, at, 0.07, 0.09);
       tone(master, "square", 1319, 1319, at + 0.07, 0.22, 0.09);
     },
+    /** Salero que se agita. */
+    shake() {
+      for (let i = 0; i < 7; i++) noise(master, ctx.currentTime + i * 0.17, 0.09, i % 2 ? 0.12 : 0.2);
+    },
     /** Caja registradora. */
     buy() {
       melody(["G5", "C6", "E6"], 0.07, 0.18);

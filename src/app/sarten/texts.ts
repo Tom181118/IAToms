@@ -2,6 +2,7 @@ import type { Cookware } from "./cookware";
 import type { Recipe } from "./eggs";
 import type { Verdict } from "./engine";
 import type { News } from "./levels";
+import type { PowerId } from "./powers";
 
 export type Lang = "es" | "en";
 type RecipeTexts = Record<Recipe["id"], { name: string; action: string }>;
@@ -35,7 +36,7 @@ const es = {
   feathers: (count: number) => `${count} ${count === 1 ? "pluma" : "plumas"}`,
   eggs: "huevos",
   pans: (count: number) => (count === 1 ? "1 sartén" : `${count} sartenes`),
-  waitColor: ["Espera el color", "marcado y toca"],
+  waitColor: ["Espera el", "color marcado"],
   streak: (count: number) => `${count} seguidos`,
   order: (level: number) => `Comanda ${level}`,
   introTip: "Toca cuando el huevo tenga el color marcado",
@@ -45,7 +46,18 @@ const es = {
   points: (score: number) => `${score} ${score === 1 ? "punto" : "puntos"}`,
   coins: (count: number) => `${count} ${count === 1 ? "moneda" : "monedas"}`,
   shop: "Tienda",
-  shopTip: "Lo que compras es para siempre",
+  pansTab: "Sartenes",
+  powersTab: "Poderes",
+  powers: {
+    pluma: { name: "Pluma extra", detail: "Sigues el nivel al perder la última" },
+    auto: { name: "Servido automático", detail: "Se sirven solos en su punto, 1 partida" },
+    condimentos: { name: "Condimentos", detail: "Monedas x2 en 4 huevos, cuando quieras" },
+  } as Record<PowerId, { name: string; detail: string }>,
+  have: (count: number) => `Tienes ${count}`,
+  useFeather: (count: number) => `Usar pluma extra (${count})`,
+  season: (count: number) => `Echar condimentos, tienes ${count}`,
+  seasonedLeft: (count: number) => `Monedas dobles, quedan ${count}`,
+  selfServe: "Se sirve solo",
   cookware: { hierro: "Hierro", acero: "Acero", ceramica: "Cerámica", profesional: "Profesional" } as Record<Cookware["id"], string>,
   basicPan: "La sartén de siempre",
   faster: (percent: number) => `Cocina ${percent}% más rápido`,
@@ -107,7 +119,7 @@ const en: Texts = {
   feathers: (count) => `${count} ${count === 1 ? "feather" : "feathers"}`,
   eggs: "eggs",
   pans: (count) => (count === 1 ? "1 pan" : `${count} pans`),
-  waitColor: ["Wait for the marked", "color, then tap"],
+  waitColor: ["Wait for the", "marked color"],
   streak: (count) => `${count} in a row`,
   order: (level) => `Order ${level}`,
   introTip: "Tap when the egg turns the marked color",
@@ -117,7 +129,18 @@ const en: Texts = {
   points: (score) => `${score} ${score === 1 ? "point" : "points"}`,
   coins: (count) => `${count} ${count === 1 ? "coin" : "coins"}`,
   shop: "Shop",
-  shopTip: "What you buy is yours forever",
+  pansTab: "Pans",
+  powersTab: "Power-ups",
+  powers: {
+    pluma: { name: "Extra feather", detail: "Keep going after losing the last one" },
+    auto: { name: "Auto-serve", detail: "Eggs serve themselves just right, 1 game" },
+    condimentos: { name: "Seasoning", detail: "Double coins on 4 eggs, whenever you like" },
+  },
+  have: (count) => `You have ${count}`,
+  useFeather: (count) => `Use extra feather (${count})`,
+  season: (count) => `Add seasoning, you have ${count}`,
+  seasonedLeft: (count) => `Double coins, ${count} left`,
+  selfServe: "Serves itself",
   cookware: { hierro: "Iron", acero: "Steel", ceramica: "Ceramic", profesional: "Professional" },
   basicPan: "The trusty old pan",
   faster: (percent) => `Cooks ${percent}% faster`,

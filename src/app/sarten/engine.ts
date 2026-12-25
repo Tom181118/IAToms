@@ -1,3 +1,4 @@
+import { COINS_PER_EGG } from "./coins";
 import { type Cookware, cookwares } from "./cookware";
 import type { Recipe } from "./eggs";
 import { type Level, levelConfig } from "./levels";
@@ -42,10 +43,30 @@ export type World = {
   /** Perfectos seguidos. */
   streak: number;
   served: number;
+  /** Monedas ganadas en este nivel. */
+  coins: number;
+  /** Huevos condimentados que quedan: dan doble moneda. */
+  seasoned: number;
+  /** Los huevos se sirven solos en el punto perfecto. */
+  autoServe: boolean;
   status: "playing" | "won" | "lost";
 };
 
 const pick = <T>(items: readonly T[], random: () => number) => items[Math.min(Math.floor(random() * items.length), items.length - 1)];
+
+function createPans({ pans, recipes }: Level, random: () => number): Pan[] {
+  return Array.from({ length: pans }, (_, i) => ({
+    // El primer huevo es siempre de la receta más nueva.
+    recipe: i === 0 ? recipes[recipes.length - 1] : pick(recipes, random),
+    stage: 0,
+    cooked: 0,
+    phase: "entering",
+    phaseTime: -i * STAGGER_SECONDS,
+    flame: 2,
+    flameFor: 4 + random() * 3,
+    verdict: null,
+  }));
+}
 
 export function createWorld(level = 1, score = 0, cookware = cookwares[0], random: () => number = Math.random): World {
   const config = levelConfig(level);
@@ -53,23 +74,23 @@ export function createWorld(level = 1, score = 0, cookware = cookwares[0], rando
     level,
     config,
     cookware,
-    pans: Array.from({ length: config.pans }, (_, i): Pan => ({
-      // El primer huevo es siempre de la receta más nueva.
-      recipe: i === 0 ? config.recipes[config.recipes.length - 1] : pick(config.recipes, random),
-      stage: 0,
-      cooked: 0,
-      phase: "entering",
-      phaseTime: -i * STAGGER_SECONDS,
-      flame: 2,
-      flameFor: 4 + random() * 3,
-      verdict: null,
-    })),
+    pans: createPans(config, random),
     score,
     lives: LIVES,
     streak: 0,
     served: 0,
+    coins: 0,
+    seasoned: 0,
+    autoServe: false,
     status: "playing",
   };
+}
+
+/** Sigue el nivel tras quedarse sin plumas: una pluma, lo ya servido y huevos nuevos. */
+export function revive(world: World, random: () => number = Math.random) {
+  world.lives = 1;
+  world.status = "playing";
+  world.pans = createPans(world.config, random);
 }
 
 export function judge(cooked: number, { good, perfect }: Level): Verdict {
@@ -113,6 +134,8 @@ function resolve(world: World, pan: Pan, verdict: Verdict) {
     enter(pan, "acting");
   } else {
     world.served += 1;
+    world.coins += COINS_PER_EGG * (world.seasoned > 0 ? 2 : 1);
+    world.seasoned = Math.max(0, world.seasoned - 1);
     enter(pan, "leaving");
   }
 }
@@ -139,7 +162,7 @@ export function mostCooked(world: World) {
   return best;
 }
 
-export type StepEvent = "cracked" | "burnt";
+export type StepEvent = "cracked" | "burnt" | "served";
 
 function stepPan(world: World, pan: Pan, random: () => number): StepEvent | null {
   // Con el nivel decidido, lo demás se queda quieto: nada se quema a última hora.
@@ -153,6 +176,10 @@ function stepPan(world: World, pan: Pan, random: () => number): StepEvent | null
       pan.flameFor = 3 + random() * 3;
     }
     pan.cooked = Math.min(1, pan.cooked + cookingRate(world, pan) * STEP);
+    if (world.autoServe && pan.stage === 1 && judge(pan.cooked, world.config) === "perfect") {
+      resolve(world, pan, "perfect");
+      return "served";
+    }
     if (pan.cooked < 1) return null;
     resolve(world, pan, "burnt");
     return "burnt";

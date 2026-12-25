@@ -1,9 +1,35 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "@/shared/lib/cn";
 import { CoinIcon } from "./coin-icon";
 import { type Cookware, cookwares } from "./cookware";
-import { drawCookware } from "./draw";
+import { drawCookware, drawPowerIcon } from "./draw";
+import { type Power, type PowerId, powers, type Stock } from "./powers";
 import type { Texts } from "./texts";
+
+const LIST = "grid min-h-0 flex-1 touch-pan-y content-evenly gap-1 overflow-y-auto";
+const CARD =
+  "flex w-full items-center gap-2 border-2 border-[#3a2030] bg-[#fff8e4] px-1.5 py-1 text-left leading-none enabled:hover:bg-[#fce08c] disabled:bg-[#e8dcc8] focus-visible:outline-3 focus-visible:outline-[#2858a0]";
+
+function Price({ t, coins }: { t: Texts; coins: number }) {
+  return (
+    <span className="flex items-center gap-1 text-xl leading-none">
+      <CoinIcon className="size-5" />
+      <span className="sr-only">{t.coins(coins)}</span>
+      <span aria-hidden="true">{coins}</span>
+    </span>
+  );
+}
+
+export function PowerIcon({ id, className }: { id: PowerId; className?: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const ctx = ref.current?.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, 32, 32);
+    drawPowerIcon(ctx, id);
+  }, [id]);
+  return <canvas ref={ref} width={32} height={32} className={cn("shrink-0 [image-rendering:pixelated]", className)} aria-hidden="true" />;
+}
 
 function PanIcon({ cookware }: { cookware: Cookware }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -13,10 +39,10 @@ function PanIcon({ cookware }: { cookware: Cookware }) {
     ctx.clearRect(0, 0, 50, 32);
     drawCookware(ctx, cookware, { x: 16, y: 16, r: 15, handle: "right" });
   }, [cookware]);
-  return <canvas ref={ref} width={50} height={32} className="w-[24cqw] shrink-0 [image-rendering:pixelated]" aria-hidden="true" />;
+  return <canvas ref={ref} width={50} height={32} className="w-[21cqw] shrink-0 [image-rendering:pixelated]" aria-hidden="true" />;
 }
 
-export function CookwareList({
+function CookwareList({
   t,
   coins,
   owned,
@@ -30,7 +56,7 @@ export function CookwareList({
   onTake: (cookware: Cookware) => void;
 }) {
   return (
-    <ul className="grid min-h-0 flex-1 touch-pan-y content-evenly gap-1.5 overflow-y-auto">
+    <ul className={LIST}>
       {cookwares.map((cookware) => {
         const inUse = cookware === selected;
         const isOwned = owned.includes(cookware);
@@ -43,11 +69,7 @@ export function CookwareList({
               disabled={!isOwned && !affordable}
               onPointerDown={(event) => event.stopPropagation()}
               onClick={() => onTake(cookware)}
-              className={cn(
-                "flex w-full items-center gap-2 border-2 border-[#3a2030] bg-[#fff8e4] p-1.5 text-left leading-none enabled:hover:bg-[#fce08c] focus-visible:outline-3 focus-visible:outline-[#2858a0]",
-                inUse && "bg-[#fce08c]",
-                !isOwned && !affordable && "bg-[#e8dcc8]",
-              )}
+              className={cn(CARD, inUse && "bg-[#fce08c]")}
             >
               <PanIcon cookware={cookware} />
               <span className="grid flex-1 gap-1">
@@ -56,11 +78,7 @@ export function CookwareList({
                   {isOwned ? (
                     <span className={cn("text-lg leading-none", inUse && "text-[#d8402c]")}>{inUse ? t.inUse : t.use}</span>
                   ) : (
-                    <span className="flex items-center gap-1 text-xl leading-none">
-                      <CoinIcon className="size-5" />
-                      <span className="sr-only">{t.coins(cookware.price)}</span>
-                      <span aria-hidden="true">{cookware.price}</span>
-                    </span>
+                    <Price t={t} coins={cookware.price} />
                   )}
                 </span>
                 <span className="text-base leading-none">
@@ -72,5 +90,65 @@ export function CookwareList({
         );
       })}
     </ul>
+  );
+}
+
+function PowerList({ t, coins, stock, onBuy }: { t: Texts; coins: number; stock: Stock; onBuy: (power: Power) => void }) {
+  return (
+    <ul className={LIST}>
+      {powers.map((power) => (
+        <li key={power.id}>
+          <button
+            type="button"
+            disabled={coins < power.price}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={() => onBuy(power)}
+            className={cn(CARD, "py-2")}
+          >
+            <PowerIcon id={power.id} className="w-[17cqw]" />
+            <span className="grid flex-1 gap-1">
+              <span className="flex items-center justify-between gap-1 text-[7cqw] leading-none">
+                {t.powers[power.id].name}
+                <Price t={t} coins={power.price} />
+              </span>
+              <span className="text-base leading-none">{t.powers[power.id].detail}</span>
+              <span className="text-base leading-none text-[#d8402c]">{t.have(stock[power.id])}</span>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function Shop({
+  t,
+  coins,
+  stock,
+  onBuy,
+  ...pans
+}: Parameters<typeof CookwareList>[0] & Parameters<typeof PowerList>[0]) {
+  const [tab, setTab] = useState<"pans" | "powers">("pans");
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-1.5">
+        {(["pans", "powers"] as const).map((id) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={tab === id}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={() => setTab(id)}
+            className={cn(
+              "min-h-11 border-2 border-[#3a2030] text-xl focus-visible:outline-3 focus-visible:outline-[#2858a0]",
+              tab === id ? "bg-[#d8402c] text-[#fff8e4]" : "bg-[#fff8e4] hover:bg-[#fce08c]",
+            )}
+          >
+            {id === "pans" ? t.pansTab : t.powersTab}
+          </button>
+        ))}
+      </div>
+      {tab === "pans" ? <CookwareList t={t} coins={coins} {...pans} /> : <PowerList t={t} coins={coins} stock={stock} onBuy={onBuy} />}
+    </>
   );
 }

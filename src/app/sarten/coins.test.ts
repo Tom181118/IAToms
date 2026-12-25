@@ -6,7 +6,7 @@ function createStore(saved?: string) {
   return { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => void data.set(key, value) };
 }
 
-test("un huevo vale una moneda y se van acumulando", () => {
+test("las monedas se van acumulando", () => {
   const store = createStore();
   expect(readCoins(store)).toBe(0);
   expect(earnCoins(store, 1)).toBe(1);
