@@ -706,7 +706,7 @@ export function Game() {
               {t.shop}
               <span className="flex items-center gap-1.5 text-2xl text-(color:--ink)"><CoinIcon className="size-6" /> {t.coins(coins)}</span>
             </h2>
-            <Shop t={t} coins={coins} owned={owned} selected={cookware} onTake={take} stock={stock} onBuy={buy} />
+            <Shop t={t} coins={coins} owned={owned} selected={cookware} unlocked={unlocked} onTake={take} stock={stock} onBuy={buy} />
             <GameButton onClick={() => goTo("menu")}>{t.back}</GameButton>
           </div>
         )}

@@ -1,3 +1,4 @@
+import { Lock } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/shared/lib/cn";
 import { CoinIcon } from "./coin-icon";
@@ -47,12 +48,15 @@ function CookwareList({
   coins,
   owned,
   selected,
+  unlocked,
   onTake,
 }: {
   t: Texts;
   coins: number;
   owned: readonly Cookware[];
   selected: Cookware;
+  /** Último nivel abierto. */
+  unlocked: number;
   onTake: (cookware: Cookware) => void;
 }) {
   return (
@@ -60,13 +64,14 @@ function CookwareList({
       {cookwares.map((cookware) => {
         const inUse = cookware === selected;
         const isOwned = owned.includes(cookware);
+        const locked = !isOwned && unlocked < cookware.fromLevel;
         const affordable = coins >= cookware.price;
         return (
           <li key={cookware.id}>
             <button
               type="button"
               aria-pressed={inUse}
-              disabled={!isOwned && !affordable}
+              disabled={locked || (!isOwned && !affordable)}
               onPointerDown={(event) => event.stopPropagation()}
               onClick={() => onTake(cookware)}
               className={cn(CARD, inUse && "bg-(color:--gold-soft)")}
@@ -81,6 +86,11 @@ function CookwareList({
                     <Price t={t} coins={cookware.price} />
                   )}
                 </span>
+                {locked && (
+                  <span className="flex items-center gap-1 text-lg leading-none text-(color:--accent)">
+                    <Lock size={14} aria-hidden="true" /> {t.reachLevel(cookware.fromLevel)}
+                  </span>
+                )}
                 <span className="text-base leading-none">
                   {cookware.price === 0 ? t.basicPan : <>{t.faster(Math.round((cookware.speed - 1) * 100))}<br />{t.longer(cookware.hold)}</>}
                 </span>

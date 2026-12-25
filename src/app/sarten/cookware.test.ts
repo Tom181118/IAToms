@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { earnCoins, readCoins } from "./coins";
 import { type Cookware, cookwares, readOwned, readSelected, takeCookware } from "./cookware";
 import { act, createWorld, judge, STEP, step } from "./engine";
-import { LAST_LEVEL } from "./levels";
+import { LAST_LEVEL, unlockAfter } from "./levels";
 
 const [iron, steel, ceramic, professional] = cookwares;
 const half = () => 0.5;
@@ -18,6 +18,7 @@ test("los precios son 10, 30 y 60 monedas", () => {
 
 test("se compra una vez, se usa enseguida y es para siempre", () => {
   const store = createStore();
+  unlockAfter(store, 5);
   expect(readSelected(store)).toBe(iron);
   earnCoins(store, 9);
   expect(takeCookware(store, steel)).toBe("no-coins");
@@ -30,6 +31,25 @@ test("se compra una vez, se usa enseguida y es para siempre", () => {
   expect(takeCookware(store, steel)).toBe("selected");
   expect(readCoins(store)).toBe(2);
   expect(readOwned(store)).toEqual([iron, steel]);
+});
+
+test("cada sartén se puede comprar al llegar a su nivel, no antes", () => {
+  for (const [cookware, level] of [[steel, 6], [ceramic, 11], [professional, 16]] as const) {
+    const store = createStore();
+    earnCoins(store, 100);
+    unlockAfter(store, level - 2);
+    expect(takeCookware(store, cookware)).toBe("locked");
+    expect(readCoins(store)).toBe(100);
+    unlockAfter(store, level - 1);
+    expect(takeCookware(store, cookware)).toBe("bought");
+  }
+});
+
+test("quien ya tenía una sartén la conserva aunque no haya llegado a su nivel", () => {
+  const store = createStore();
+  store.setItem("sarten:compradas", "hierro,profesional");
+  expect(takeCookware(store, professional)).toBe("selected");
+  expect(readSelected(store)).toBe(professional);
 });
 
 test("no se puede usar una sartén que no se ha comprado", () => {
