@@ -1,26 +1,30 @@
 import { expect, test, vi } from "vitest";
-import { nameAsked, readName, saveName, sendRecord, shouldAskName } from "./player";
+import { readName, saveName, sendRecord, suggestedName } from "./player";
 
 function fakeStore() {
   const data = new Map<string, string>();
   return { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => void data.set(key, value) };
 }
 
-test("el nombre se recuerda limpio y no se vuelve a pedir", () => {
+test("el nombre se recuerda limpio, y uno vacío no vale", () => {
   const store = fakeStore();
-  expect(shouldAskName(store)).toBe(true);
   expect(saveName(store, "   ")).toBe("");
-  expect(shouldAskName(store)).toBe(true);
+  expect(readName(store)).toBe("");
   expect(saveName(store, "  Ana   María  ")).toBe("Ana María");
   expect(readName(store)).toBe("Ana María");
-  expect(shouldAskName(store)).toBe(false);
   expect(saveName(store, "x".repeat(50))).toHaveLength(20);
 });
 
-test("si se responde «Ahora no», tampoco se vuelve a pedir", () => {
+test("el nombre de antes del reinicio solo se propone: hay que confirmarlo", async () => {
   const store = fakeStore();
-  nameAsked(store);
-  expect(shouldAskName(store)).toBe(false);
+  store.setItem("sarten:nombre", "Ana");
+  store.setItem("sarten:nombre-pedido", "1");
+  const send = vi.fn(async () => {});
+  expect(readName(store)).toBe("");
+  expect(suggestedName(store)).toBe("Ana");
+  expect(await sendRecord(store, "sarten", 10, send)).toBe(false);
+  saveName(store, "Leo");
+  expect(suggestedName(store)).toBe("Leo");
 });
 
 test("sin nombre o sin puntos no se manda nada", async () => {

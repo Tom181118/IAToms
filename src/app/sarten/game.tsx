@@ -18,7 +18,7 @@ import { endlessTempo, LAST_LEVEL, levelConfig, newsFor, readUnlocked, unlockAft
 import { drawLoft, loft, prepareLoft } from "./loft";
 import { refundCookware } from "./refund";
 import { powers, buyPower, EMPTY_STOCK, type Power, readSeasoned, readStock, saveSeasoned, SEASONED_EGGS, spendPower } from "./powers";
-import { NAME_LENGTH, nameAsked, readName, saveName, sendRecord, shouldAskName } from "./player";
+import { NAME_LENGTH, readName, saveName, sendRecord, suggestedName } from "./player";
 import { PowerIcon, Shop } from "./shop";
 import { isAdminName, reportVisit } from "./stats";
 import { StatsScreen } from "./stats-screen";
@@ -178,9 +178,9 @@ export function Game() {
     setCoins(readCoins(localStorage));
   }, []);
 
-  /** La primera vez pide el nombre; después, invita una vez a instalar el juego. */
+  /** Sin nombre no se juega: se pide hasta tenerlo; después, invita una vez a instalar el juego. */
   const welcome = useCallback(() => {
-    if (shouldAskName(localStorage)) return goTo("name");
+    if (!readName(localStorage)) return goTo("name");
     if (isInstalled() || platformOf(navigator) === "other" || localStorage.getItem(INVITED_KEY)) return;
     localStorage.setItem(INVITED_KEY, "1");
     goTo("install");
@@ -315,7 +315,6 @@ export function Game() {
   }
 
   function closeName() {
-    nameAsked(localStorage);
     goTo(nameFrom);
     if (nameFrom === "menu") welcome();
   }
@@ -684,7 +683,7 @@ export function Game() {
                 name="name"
                 aria-label={t.nameLabel}
                 placeholder={t.nameLabel}
-                defaultValue={name}
+                defaultValue={suggestedName(localStorage)}
                 required
                 maxLength={NAME_LENGTH}
                 autoComplete="nickname"
@@ -696,7 +695,7 @@ export function Game() {
                 className="min-h-12 w-full min-w-0 touch-auto border-2 border-(color:--ink) bg-white px-3 text-center text-2xl select-text placeholder:text-(color:--ink)/60 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#2858a0]"
               />
               <GameButton main type="submit">{t.nameSave}</GameButton>
-              <GameButton onClick={closeName}>{t.later}</GameButton>
+              {name && <GameButton onClick={closeName}>{t.back}</GameButton>}
             </form>
           </Ticket>
         )}

@@ -2,8 +2,9 @@ import type { GameId } from "@/shared/games/config";
 
 /** Nombre con el que se guardan los récords de este dispositivo, y lo que ya llegó al ranking. */
 export const NAME_LENGTH = 20;
-const NAME_KEY = "sarten:nombre";
-const ASKED_KEY = "sarten:nombre-pedido";
+/** Cambiar esta clave hace que el juego vuelva a pedir el nombre a todo el mundo. */
+const NAME_KEY = "sarten:nombre-2";
+const OLD_NAME_KEY = "sarten:nombre";
 const sentKey = (game: GameId) => `sarten:enviado:${game}`;
 type Store = Pick<Storage, "getItem" | "setItem">;
 
@@ -11,16 +12,15 @@ const tidy = (name: string) => name.trim().replace(/\s+/g, " ").slice(0, NAME_LE
 
 export const readName = (store: Pick<Store, "getItem">) => tidy(store.getItem(NAME_KEY) ?? "");
 
+/** Nombre para proponer al pedirlo: el actual, o el que se usaba antes del reinicio. */
+export const suggestedName = (store: Pick<Store, "getItem">) => readName(store) || tidy(store.getItem(OLD_NAME_KEY) ?? "");
+
 /** Devuelve el nombre guardado, o "" si no había nada que guardar. */
 export function saveName(store: Store, typed: string) {
   const name = tidy(typed);
   if (name) store.setItem(NAME_KEY, name);
   return name;
 }
-
-/** El nombre se pide solo una vez, aunque se responda "Ahora no". */
-export const shouldAskName = (store: Store) => !readName(store) && store.getItem(ASKED_KEY) !== "1";
-export const nameAsked = (store: Store) => store.setItem(ASKED_KEY, "1");
 
 async function post(game: GameId, entry: { name: string; score: number }) {
   const res = await fetch(`/api/games/${game}/scores`, {
