@@ -1,6 +1,6 @@
 "use client";
 
-import { Languages, Maximize, Volume2, VolumeX } from "lucide-react";
+import { Download, Languages, Maximize, Volume2, VolumeX } from "lucide-react";
 import { Jersey_15 } from "next/font/google";
 import { type ComponentProps, type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Leaderboard } from "@/shared/games/leaderboard";
@@ -12,18 +12,21 @@ import { type Cookware, cookwares, readOwned, readSelected, takeCookware } from 
 import { drawCoinGain, drawGame, drawSprinkle, drawTitle, layoutFor, type Margin, panAt, SCREEN_HEIGHT, SCREEN_WIDTH } from "./draw";
 import { type Recipe, recipes } from "./eggs";
 import { act, createWorld, LEAVE_SECONDS, mostCooked, revive, STEP, step, type Verdict, type World } from "./engine";
+import { type InstallPrompt, isInstalled, type Platform, platformOf } from "./install";
 import { LAST_LEVEL, levelConfig, newsFor, readUnlocked, unlockAfter } from "./levels";
 import { buyPower, EMPTY_STOCK, type Power, readSeasoned, readStock, saveSeasoned, SEASONED_EGGS, spendPower } from "./powers";
 import { PowerIcon, Shop } from "./shop";
+import { Splash } from "./splash";
 import { createSound, type Sound } from "./sound";
 import { type Lang, newsText, readLang, saveLang, texts } from "./texts";
 
 const pixelFont = Jersey_15({ weight: "400", subsets: ["latin"] });
 
 const MUTED_KEY = "sarten:muted";
+const INVITED_KEY = "sarten:invitado";
 const BEST_KEY = "sarten:record-huevos";
 
-type Phase = "menu" | "ranking" | "shop" | "levels" | "help" | "guide" | "intro" | "playing" | "won" | "over";
+type Phase = "menu" | "install" | "ranking" | "shop" | "levels" | "help" | "guide" | "intro" | "playing" | "won" | "over";
 
 const VERDICT_COLORS: Record<Verdict, string> = {
   raw: "text-[#b4e4f8]",
@@ -84,6 +87,9 @@ export function Game() {
   /** Pantalla a la que vuelve el ranking. */
   const [rankingFrom, setRankingFrom] = useState<"menu" | "over" | "won">("menu");
   const [canFullscreen, setCanFullscreen] = useState(false);
+  const [platform, setPlatform] = useState<Platform>("other");
+  const [canInstall, setCanInstall] = useState(false);
+  const installPrompt = useRef<InstallPrompt | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef(createWorld());
   /** Cuándo cae en el plato el último huevo servido. */
@@ -109,6 +115,11 @@ export function Game() {
   const [lang, setLang] = useState<Lang>("es");
   const t = texts[lang];
 
+  const goTo = useCallback((next: Phase) => {
+    phaseRef.current = next;
+    setPhase(next);
+  }, []);
+
   const refreshShop = useCallback(() => {
     setStock(readStock(localStorage));
     cookwareRef.current = readSelected(localStorage);
@@ -121,7 +132,7 @@ export function Game() {
     setMuted(localStorage.getItem(MUTED_KEY) === "1");
     setBest(readBest());
     refreshShop();
-    setCanFullscreen(document.fullscreenEnabled);
+    setCanFullscreen(document.fullscreenEnabled && !isInstalled());
     setLang(readLang(localStorage));
     setUnlocked(readUnlocked(localStorage));
     const onVisibility = () => (document.hidden ? soundRef.current?.pause() : soundRef.current?.unlock());
@@ -172,6 +183,44 @@ export function Game() {
     return () => observer.disconnect();
   }, []);
 
+  useEffect(() => {
+    if (isInstalled()) return;
+    const found = platformOf(navigator);
+    setPlatform(found);
+    if (found !== "other") {
+      setCanInstall(true);
+      // La invitación sale sola una vez; después queda el botón del menú.
+      if (!localStorage.getItem(INVITED_KEY)) {
+        localStorage.setItem(INVITED_KEY, "1");
+        goTo("install");
+      }
+    }
+    const onPrompt = (event: Event) => {
+      event.preventDefault();
+      installPrompt.current = event as InstallPrompt;
+      setCanInstall(true);
+    };
+    const onInstalled = () => {
+      installPrompt.current = null;
+      setCanInstall(false);
+      if (phaseRef.current === "install") goTo("menu");
+    };
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onPrompt);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, [goTo]);
+
+  /** Chrome instala con su propio aviso; en los demás se explican los pasos. */
+  function install() {
+    const prompt = installPrompt.current;
+    if (!prompt) return goTo("install");
+    installPrompt.current = null;
+    prompt.prompt().catch(() => {});
+  }
+
   function toggleFullscreen() {
     const change = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
     change.catch(() => {});
@@ -187,11 +236,6 @@ export function Game() {
     setLang(next);
     saveLang(localStorage, next);
   }
-
-  const goTo = useCallback((next: Phase) => {
-    phaseRef.current = next;
-    setPhase(next);
-  }, []);
 
   /** Prepara un nivel. Al pasar de uno a otro se conservan los puntos. */
   function prepare(next: number, score = 0) {
@@ -346,7 +390,7 @@ export function Game() {
         }
         if (world.status !== "playing") finish(world);
       }
-      const title = phaseRef.current === "menu" || phaseRef.current === "help" || phaseRef.current === "guide" || phaseRef.current === "levels" || phaseRef.current === "shop";
+      const title = phaseRef.current === "menu" || phaseRef.current === "install" || phaseRef.current === "help" || phaseRef.current === "guide" || phaseRef.current === "levels" || phaseRef.current === "shop";
       if (title) drawTitle(ctx!, marginRef.current, cookwareRef.current, now / 1000);
       else {
         drawGame(ctx!, marginRef.current, world, platedRef.current, now / 1000);
@@ -410,8 +454,13 @@ export function Game() {
                 <GameButton className="px-1 text-xl" onClick={() => goTo("levels")}>{t.levels}</GameButton>
                 <GameButton className="px-1 text-xl" onClick={() => goTo("guide")}>{t.guide}</GameButton>
                 <GameButton className="px-1 text-xl" onClick={() => goTo("help")}>{t.help}</GameButton>
-                <GameButton className={cn("px-1 text-xl", !canFullscreen && "col-span-2")} onClick={() => openRanking("menu")}>{t.ranking}</GameButton>
-                {canFullscreen && (
+                <GameButton className={cn("px-1 text-xl", !canFullscreen && !canInstall && "col-span-2")} onClick={() => openRanking("menu")}>{t.ranking}</GameButton>
+                {canInstall && (
+                  <GameButton className="flex items-center justify-center gap-1.5 px-1 text-xl" onClick={install}>
+                    <Download size={18} aria-hidden="true" /> {t.install}
+                  </GameButton>
+                )}
+                {canFullscreen && !canInstall && (
                   <GameButton className="flex items-center justify-center gap-1.5 px-1 text-lg leading-none" onClick={toggleFullscreen}>
                     <Maximize size={16} aria-hidden="true" /> {t.fullscreen}
                   </GameButton>
@@ -574,6 +623,20 @@ export function Game() {
               </p>
             );
           })}
+        {phase === "install" && (
+          <Ticket title={t.installTitle}>
+            <img src="/sarten/icon.png" alt="" className="mx-auto size-20 rounded-2xl border-2 border-[#3a2030] [image-rendering:pixelated]" />
+            <p className="text-xl leading-5">{t.installWhy}</p>
+            <ol className="grid gap-1.5 text-left text-xl leading-5">
+              {(platform === "ios" ? t.installIos : t.installAndroid).map((line, i) => (
+                <li key={line} className="flex items-center gap-2">
+                  <span className="grid size-7 shrink-0 place-items-center bg-[#f8c84c]">{i + 1}</span> {line}
+                </li>
+              ))}
+            </ol>
+            <GameButton onClick={() => goTo("menu")}>{t.later}</GameButton>
+          </Ticket>
+        )}
         {phase === "intro" && (
           <Ticket title={t.order(level)}>
             <p className="text-2xl leading-6">
@@ -644,6 +707,7 @@ export function Game() {
           {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
         </button>
       </main>
+      <Splash />
     </div>
   );
 }
