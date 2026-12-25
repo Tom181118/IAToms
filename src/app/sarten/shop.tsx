@@ -8,7 +8,7 @@ import type { Texts } from "./texts";
 
 const LIST = "grid min-h-0 flex-1 touch-pan-y content-evenly gap-1 overflow-y-auto";
 const CARD =
-  "flex w-full items-center gap-2 border-2 border-[#3a2030] bg-[#fff8e4] px-1.5 py-1 text-left leading-none enabled:hover:bg-[#fce08c] disabled:bg-[#e8dcc8] focus-visible:outline-3 focus-visible:outline-[#2858a0]";
+  "flex w-full items-center gap-2 border-2 border-(color:--ink) bg-(color:--paper) px-1.5 py-1 text-left leading-none enabled:hover:bg-(color:--gold-soft) disabled:bg-[#e8dcc8] focus-visible:outline-3 focus-visible:outline-[#2858a0]";
 
 function Price({ t, coins }: { t: Texts; coins: number }) {
   return (
@@ -69,14 +69,14 @@ function CookwareList({
               disabled={!isOwned && !affordable}
               onPointerDown={(event) => event.stopPropagation()}
               onClick={() => onTake(cookware)}
-              className={cn(CARD, inUse && "bg-[#fce08c]")}
+              className={cn(CARD, inUse && "bg-(color:--gold-soft)")}
             >
               <PanIcon cookware={cookware} />
               <span className="grid flex-1 gap-1">
                 <span className="flex items-center justify-between gap-1 text-2xl leading-none">
                   {t.cookware[cookware.id]}
                   {isOwned ? (
-                    <span className={cn("text-lg leading-none", inUse && "text-[#d8402c]")}>{inUse ? t.inUse : t.use}</span>
+                    <span className={cn("text-lg leading-none", inUse && "text-(color:--accent)")}>{inUse ? t.inUse : t.use}</span>
                   ) : (
                     <Price t={t} coins={cookware.price} />
                   )}
@@ -112,7 +112,7 @@ function PowerList({ t, coins, stock, onBuy }: { t: Texts; coins: number; stock:
                 <Price t={t} coins={power.price} />
               </span>
               <span className="text-base leading-none">{t.powers[power.id].detail}</span>
-              <span className="text-base leading-none text-[#d8402c]">{t.have(stock[power.id])}</span>
+              <span className="text-base leading-none text-(color:--accent)">{t.have(stock[power.id])}</span>
             </span>
           </button>
         </li>
@@ -140,8 +140,8 @@ export function Shop({
             onPointerDown={(event) => event.stopPropagation()}
             onClick={() => setTab(id)}
             className={cn(
-              "min-h-11 border-2 border-[#3a2030] text-xl focus-visible:outline-3 focus-visible:outline-[#2858a0]",
-              tab === id ? "bg-[#d8402c] text-[#fff8e4]" : "bg-[#fff8e4] hover:bg-[#fce08c]",
+              "min-h-11 border-2 border-(color:--ink) text-xl focus-visible:outline-3 focus-visible:outline-[#2858a0]",
+              tab === id ? "bg-(color:--accent) text-(color:--paper)" : "bg-(color:--paper) hover:bg-(color:--gold-soft)",
             )}
           >
             {id === "pans" ? t.pansTab : t.powersTab}

@@ -23,7 +23,7 @@ export function ColorGuide({ recipe, t }: { recipe: Recipe; t: Texts }) {
   const labels = [t.raw, t.almost, action, t.serve, t.burnt];
   return (
     <div className="@container">
-      <ol className="grid grid-cols-5 bg-[#3c6470] text-[#fff8e4]" aria-label={t.colorsOf(name)}>
+      <ol className="grid grid-cols-5 bg-(color:--slate) text-(color:--paper)" aria-label={t.colorsOf(name)}>
         {TONES.map((tone) => {
           const target = tone === 2 || tone === 3;
           return (

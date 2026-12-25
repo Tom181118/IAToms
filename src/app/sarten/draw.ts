@@ -1,7 +1,7 @@
 import type { Cookware } from "./cookware";
 import { type Recipe, TONES, toneOf } from "./eggs";
 import { ACTION_SECONDS, ENTER_SECONDS, type Flame, isFailure, judge, LEAVE_SECONDS, LIVES, mostCooked, type Pan, type World } from "./engine";
-import { drawFeather, drawHen, type Mood } from "./hen";
+import { drawFeather, drawHen, type Mood, type Scarf } from "./hen";
 import type { Level } from "./levels";
 import type { PowerId } from "./powers";
 
@@ -19,7 +19,8 @@ const SIDE = 10;
 const STOVE_Y = 52;
 const PANEL_Y = 229;
 const COUNTER_Y = 247;
-const PLATE = { x: 156, y: 262, r: 14 };
+export const PLATE = { x: 156, y: 262, r: 14 };
+export const STOVE = { side: SIDE, top: STOVE_Y, panel: PANEL_Y, bottom: COUNTER_Y };
 /** Las comidas están dibujadas para una sartén de este radio. */
 const FULL_RADIUS = 46;
 
@@ -69,6 +70,21 @@ export function disc(ctx: Ctx, color: string, cx: number, cy: number, r: number)
   }
 }
 
+/** Decorado de la partida: lo que cambia de un modo a otro. */
+export type Kitchen = {
+  floor(ctx: Ctx, margin: Margin): void;
+  /** La estufa con sus perillas, y el plato. */
+  stove(ctx: Ctx, spots: readonly Spot[], flames: readonly Flame[]): void;
+  /** Sombra de los papeles. */
+  paperShade: string;
+  /** Fondo de la guía de colores. */
+  guide: string;
+  pin: string;
+  scarf?: Scarf;
+  /** Tela que forra el mango de la sartén de hierro. */
+  cloth?: Pick<Cookware["colors"], "handle" | "stripe">;
+};
+
 /** Piso de azulejo celeste y blanco, con una flor en los blancos y un rombo en los celestes. */
 function drawFloor(ctx: Ctx, margin: Margin) {
   ctx.setTransform(1, 0, 0, 1, margin.x, margin.y);
@@ -93,8 +109,8 @@ function drawFloor(ctx: Ctx, margin: Margin) {
 }
 
 /** Papel de comanda, con el borde de abajo rasgado. */
-export function drawPaper(ctx: Ctx, x: number, y: number, w: number, h: number) {
-  rect(ctx, "#6898ac", x + 2, y + 2, w, h);
+export function drawPaper(ctx: Ctx, x: number, y: number, w: number, h: number, shade = "#6898ac") {
+  rect(ctx, shade, x + 2, y + 2, w, h);
   rect(ctx, INK, x - 1, y - 1, w + 2, h + 1);
   rect(ctx, PAPER, x, y, w, h);
   for (let i = 0; i < w; i += 6) {
@@ -105,9 +121,9 @@ export function drawPaper(ctx: Ctx, x: number, y: number, w: number, h: number) 
 }
 
 /** Chinche que sujeta el papel de arriba. */
-export function drawPin(ctx: Ctx, x: number) {
+export function drawPin(ctx: Ctx, x: number, color = "#d8402c") {
   disc(ctx, INK, x, 0, 3);
-  disc(ctx, "#d8402c", x, 0, 2);
+  disc(ctx, color, x, 0, 2);
   rect(ctx, PAPER, x - 1, -1, 1, 1);
 }
 
@@ -161,6 +177,8 @@ function drawStove(ctx: Ctx, spots: readonly Spot[], flames: readonly Flame[]) {
   disc(ctx, "#fcfcfc", PLATE.x, PLATE.y, PLATE.r - 2);
   for (const [dx, dy] of [[-9, -3], [-6, 7], [8, -6], [7, 6], [0, -10], [2, 10]]) rect(ctx, "#6890c8", PLATE.x + dx, PLATE.y + dy, 1, 1);
 }
+
+export const diner: Kitchen = { floor: drawFloor, stove: drawStove, paperShade: "#6898ac", guide: "#3c6470", pin: "#d8402c" };
 
 /** Las llamas asoman alrededor de la sartén. */
 function drawFlames(ctx: Ctx, { x: cx, y: cy, r }: Spot, flame: Flame, time: number) {
@@ -286,9 +304,9 @@ export function drawSample(ctx: Ctx, recipe: Recipe, tone: number, x: number, y:
 }
 
 /** Guía fija de colores de la receta, con un marco en el color que hay que esperar. */
-function drawGuide(ctx: Ctx, { x, y, width, height }: Spot["guide"], pan: Pan) {
+function drawGuide(ctx: Ctx, { x, y, width, height }: Spot["guide"], pan: Pan, color: string) {
   rect(ctx, INK, x - 1, y - 1, width + 2, height + 2);
-  rect(ctx, "#3c6470", x, y, width, height);
+  rect(ctx, color, x, y, width, height);
   if (pan.phase === "entering" && pan.phaseTime < 0) return;
   const cell = width / TONES.length;
   for (const tone of TONES) drawSample(ctx, pan.recipe, tone, Math.round(x + cell * (tone + 0.5)), y + Math.floor(height / 2), (cell - 3) / 66);
@@ -368,26 +386,29 @@ function moodOf({ pans, config }: World): Mood {
 }
 
 /** Dibuja la partida. `plated` es el último huevo servido, que se queda en el plato. */
-export function drawGame(ctx: Ctx, margin: Margin, world: World, plated: Recipe | null, time: number) {
+export function drawGame(ctx: Ctx, margin: Margin, world: World, plated: Recipe | null, time: number, kitchen: Kitchen) {
   const { pans, config } = world;
   const spots = layoutFor(pans.length);
-  drawFloor(ctx, margin);
+  const { cookware } = world;
+  const cloth = cookware.id === "hierro" ? kitchen.cloth : undefined;
+  const pot = { ...cookware, colors: { ...cookware.colors, ...cloth } };
+  kitchen.floor(ctx, margin);
   const watched = spots[mostCooked(world)];
-  drawHen(ctx, 23, 23, moodOf(world), watched.x > 60 ? 1 : 0, time);
-  drawPaper(ctx, 58, 0, 74, 41);
-  drawPin(ctx, 95);
+  drawHen(ctx, 23, 23, moodOf(world), watched.x > 60 ? 1 : 0, time, kitchen.scarf);
+  drawPaper(ctx, 58, 0, 74, 41, kitchen.paperShade);
+  drawPin(ctx, 95, kitchen.pin);
   for (let i = 0; i < LIVES; i++) drawFeather(ctx, 155 + i * 9, 40, i < world.lives);
-  drawStove(ctx, spots, pans.map((pan) => pan.flame));
-  drawPaper(ctx, 10, 253, 60, 21);
+  kitchen.stove(ctx, spots, pans.map((pan) => pan.flame));
+  drawPaper(ctx, 10, 253, 60, 21, kitchen.paperShade);
   if (plated) drawEgg(ctx, plated, 1, 3, { x: PLATE.x, y: PLATE.y, scale: 0.34 });
   pans.forEach((pan, i) => {
     drawFlames(ctx, spots[i], pan.flame, time);
     // La sartén da un tirón al lanzar.
     const tossed = pan.phase === "leaving" || (pan.phase === "acting" && pan.recipe.id === "frito");
     const kick = tossed ? Math.round(Math.max(0, 1 - pan.phaseTime / 0.2) * 3) : 0;
-    drawCookware(ctx, world.cookware, { ...spots[i], x: spots[i].x + kick });
+    drawCookware(ctx, pot, { ...spots[i], x: spots[i].x + kick });
   });
-  pans.forEach((pan, i) => drawGuide(ctx, spots[i].guide, pan));
+  pans.forEach((pan, i) => drawGuide(ctx, spots[i].guide, pan, kitchen.guide));
   const contents = (pan: Pan, i: number) => {
     drawContents(ctx, spots[i], pan, config, margin, time);
     if (world.seasoned > 0 && pan.phase === "cooking") drawSpices(ctx, spots[i], 26);

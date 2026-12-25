@@ -2,7 +2,7 @@
 
 import { ChevronLeft, ChevronRight, Download, Languages, Maximize, Volume2, VolumeX } from "lucide-react";
 import { Jersey_15 } from "next/font/google";
-import { type ComponentProps, type MouseEvent, type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type ComponentProps, type CSSProperties, type MouseEvent, type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Leaderboard } from "@/shared/games/leaderboard";
 import { cn } from "@/shared/lib/cn";
 import { drawBreakfast } from "./breakfast";
@@ -10,11 +10,12 @@ import { CoinIcon } from "./coin-icon";
 import { earnCoins, readCoins } from "./coins";
 import { ColorGuide } from "./color-guide";
 import { type Cookware, cookwares, readOwned, readSelected, takeCookware } from "./cookware";
-import { drawCoinGain, drawGame, drawSprinkle, layoutFor, type Margin, panAt, SCREEN_HEIGHT, SCREEN_WIDTH } from "./draw";
+import { drawCoinGain, diner, drawGame, drawSprinkle, layoutFor, type Margin, panAt, SCREEN_HEIGHT, SCREEN_WIDTH } from "./draw";
 import { type Recipe, recipes } from "./eggs";
 import { act, canRevive, createEndlessWorld, createWorld, LEAVE_SECONDS, mostCooked, revive, STEP, step, type Verdict, type World } from "./engine";
 import { type InstallPrompt, isInstalled, type Platform, platformOf } from "./install";
 import { LAST_LEVEL, levelConfig, newsFor, readUnlocked, unlockAfter } from "./levels";
+import { drawLoft, loft, prepareLoft } from "./loft";
 import { buyPower, EMPTY_STOCK, type Power, readSeasoned, readStock, saveSeasoned, SEASONED_EGGS, spendPower } from "./powers";
 import { PowerIcon, Shop } from "./shop";
 import { Splash } from "./splash";
@@ -47,19 +48,31 @@ const EGG_CLIP =
 
 /** Hojas del recetario: papel rayado en celeste. */
 const NOTEBOOK =
-  "absolute inset-0 isolate mx-auto flex max-w-md flex-col justify-between gap-2 px-3 pt-4 pb-3 before:fixed before:inset-0 before:-z-10 before:bg-[#fff8e4] before:bg-[repeating-linear-gradient(#0000_0_22px,#c4e8f8_22px_24px)]";
+  "absolute inset-0 isolate mx-auto flex max-w-md flex-col justify-between gap-2 px-3 pt-4 pb-3 before:fixed before:inset-0 before:-z-10 before:bg-(color:--paper) before:bg-[repeating-linear-gradient(#0000_0_22px,var(--rule)_22px_24px)]";
 
 const PAPER_TITLE =
-  "absolute top-0 left-[28.9%] grid h-[14.8%] w-[47.8%] place-content-center text-[calc(var(--u)*21.6)] leading-[0.8] text-[#d8402c]";
+  "absolute top-0 left-[28.9%] grid h-[14.8%] w-[47.8%] place-content-center text-[calc(var(--u)*21.6)] leading-[0.8] text-(color:--accent)";
 const MENU = "absolute inset-x-0 bottom-3 mx-auto grid max-w-md gap-1.5 px-6";
 /** Pestaña al otro modo; en horizontal se pone al lado del menú, donde sobra sitio. */
 const MODE_SWITCH =
-  "flex min-h-11 w-max items-center gap-1 border-2 border-[#3a2030] bg-[#b4e4f8] px-2 text-xl hover:bg-[#8cd4f0] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#2858a0] landscape:absolute landscape:bottom-0";
+  "flex min-h-11 w-max items-center gap-1 border-2 border-(color:--ink) bg-(color:--sky) px-2 text-xl hover:bg-(color:--sky-strong) focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#2858a0] landscape:absolute landscape:bottom-0";
+
+/** Colores de botones y papeles en cada modo, a juego con su cocina. */
+const THEMES = {
+  levels: {
+    "--ink": "#3a2030", "--paper": "#fff8e4", "--rule": "#c4e8f8", "--accent": "#d8402c", "--accent-strong": "#b83020",
+    "--gold": "#f8c84c", "--gold-soft": "#fce08c", "--sky": "#b4e4f8", "--sky-strong": "#8cd4f0", "--slate": "#3c6470",
+  },
+  endless: {
+    "--ink": "#2b211b", "--paper": "#f6efe3", "--rule": "#e2d5c0", "--accent": "#9c4a2c", "--accent-strong": "#7e3a22",
+    "--gold": "#cfa968", "--gold-soft": "#e8d4ac", "--sky": "#c6ceac", "--sky-strong": "#b0bb90", "--slate": "#5e5145",
+  },
+} as Record<Mode, CSSProperties>;
 
 /** Página del menú. `--slide` va de 0 (niveles) a 1 (infinito) y la mueve junto con el dibujo. */
-function MenuPage({ at, active, children }: { at: number; active: boolean; children: React.ReactNode }) {
+function MenuPage({ of, at, active, children }: { of: Mode; at: number; active: boolean; children: React.ReactNode }) {
   return (
-    <div inert={!active} className="absolute inset-0" style={{ transform: `translateX(calc((${at} - var(--slide, 0)) * var(--page, 100vw)))` }}>
+    <div inert={!active} className="absolute inset-0 text-(color:--ink)" style={{ ...THEMES[of], transform: `translateX(calc((${at} - var(--slide, 0)) * var(--page, 100vw)))` }}>
       {children}
     </div>
   );
@@ -71,8 +84,8 @@ function GameButton({ className, main = false, ...props }: ComponentProps<"butto
       type="button"
       onPointerDown={(event) => event.stopPropagation()}
       className={cn(
-        "min-h-11 border-2 border-b-[6px] border-[#3a2030] px-3 text-2xl active:border-b-2 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#2858a0]",
-        main ? "bg-[#d8402c] text-[#fff8e4] hover:bg-[#b83020]" : "bg-[#fff8e4] hover:bg-[#fce08c]",
+        "min-h-11 border-2 border-b-[6px] border-(color:--ink) px-3 text-2xl active:border-b-2 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#2858a0]",
+        main ? "bg-(color:--accent) text-(color:--paper) hover:bg-(color:--accent-strong)" : "bg-(color:--paper) hover:bg-(color:--gold-soft)",
         className,
       )}
       {...props}
@@ -199,6 +212,7 @@ export function Game() {
         y: Math.ceil(Math.max(0, clientHeight / unit - SCREEN_HEIGHT) / 2),
       };
       marginRef.current = margin;
+      prepareLoft(margin);
       canvas.width = SCREEN_WIDTH + margin.x * 2;
       canvas.height = SCREEN_HEIGHT + margin.y * 2;
       canvas.style.width = `${canvas.width * unit}px`;
@@ -475,10 +489,10 @@ export function Game() {
         const slide = slideRef.current;
         const { width } = ctx!.canvas;
         rootRef.current?.style.setProperty("--slide", String(slide));
-        if (slide < 1) drawBreakfast(ctx!, marginRef.current, now / 1000, false, Math.round(-slide * width));
-        if (slide > 0) drawBreakfast(ctx!, marginRef.current, now / 1000, true, Math.round((1 - slide) * width));
+        if (slide < 1) drawBreakfast(ctx!, marginRef.current, now / 1000, Math.round(-slide * width));
+        if (slide > 0) drawLoft(ctx!, marginRef.current, now / 1000, Math.round((1 - slide) * width));
       } else {
-        drawGame(ctx!, marginRef.current, world, platedRef.current, now / 1000);
+        drawGame(ctx!, marginRef.current, world, platedRef.current, now / 1000, world.endless ? loft : diner);
         drawSprinkle(ctx!, world.pans.length, (now - sprinkledAt.current) / 1000);
         drawCoinGain(ctx!, coinGain.current, (now - coinAt.current) / 1000);
       }
@@ -497,7 +511,7 @@ export function Game() {
   const finished = phase === "won" && level === LAST_LEVEL;
 
   const purse = (of: Mode) => (
-    <div className="flex items-center justify-between border-2 border-[#3a2030] bg-[#fce08c] px-2 py-1 text-xl leading-none">
+    <div className="flex items-center justify-between border-2 border-(color:--ink) bg-(color:--gold-soft) px-2 py-1 text-xl leading-none">
       <p className="flex items-center gap-1.5"><CoinIcon className="size-5" /> {t.coins(coins)}</p>
       {best[of] > 0 && <p>{t.best(best[of])}</p>}
     </div>
@@ -506,12 +520,13 @@ export function Game() {
   return (
     <div
       ref={rootRef}
+      style={THEMES[mode]}
       onPointerDownCapture={onSwipeStart}
       onPointerMove={onSwipeMove}
       onPointerUpCapture={onSwipeEnd}
       onPointerCancel={onSwipeEnd}
       onClickCapture={onClickCapture}
-      className="fixed inset-0 grid touch-none place-items-center overflow-hidden overscroll-none bg-[#b4e4f8] [--u:min(100vw/180,100dvh/280)]"
+      className="fixed inset-0 grid touch-none place-items-center overflow-hidden overscroll-none bg-(color:--sky) [--u:min(100vw/180,100dvh/280)]"
       onPointerDown={onPointerDown}
       // En móvil el audio solo se desbloquea al levantar el dedo.
       onPointerUp={() => soundRef.current?.unlock()}
@@ -527,16 +542,16 @@ export function Game() {
       />
       <main
         lang={lang}
-        className={`${pixelFont.className} relative h-[calc(var(--u)*280)] w-[calc(var(--u)*180)] text-center text-[#3a2030] select-none [font-synthesis:none]`}
+        className={`${pixelFont.className} relative h-[calc(var(--u)*280)] w-[calc(var(--u)*180)] text-center text-(color:--ink) select-none [font-synthesis:none]`}
       >
         {phase === "menu" && (
           <>
-            <MenuPage at={0} active={mode === "levels"}>
+            <MenuPage of="levels" at={0} active={mode === "levels"}>
               <h1 className={PAPER_TITLE}>Cook<br />the Egg</h1>
               {/* Se anuncia en el idioma al que cambia. */}
               <GameButton
                 lang={lang === "es" ? "en" : "es"}
-                className="absolute top-1 left-1 landscape:right-full landscape:left-auto flex items-center gap-1.5 bg-[#b4e4f8] px-2 text-xl hover:bg-[#8cd4f0]"
+                className="absolute top-1 left-1 landscape:right-full landscape:left-auto flex items-center gap-1.5 bg-(color:--sky) px-2 text-xl hover:bg-(color:--sky-strong)"
                 onClick={switchLang}
               >
                 <Languages size={18} aria-hidden="true" /> {lang === "es" ? "English" : "Español"}
@@ -548,7 +563,7 @@ export function Game() {
                 {purse("levels")}
                 <GameButton main onClick={() => prepare(unlocked)}>{unlocked > 1 ? t.resume(unlocked) : t.start}</GameButton>
                 <div className="grid grid-cols-2 gap-1.5">
-                  <GameButton className="bg-[#f8c84c] px-1 text-xl hover:bg-[#fce08c]" onClick={() => goTo("shop")}>{t.shop}</GameButton>
+                  <GameButton className="bg-(color:--gold) px-1 text-xl hover:bg-(color:--gold-soft)" onClick={() => goTo("shop")}>{t.shop}</GameButton>
                   <GameButton className="px-1 text-xl" onClick={() => goTo("levels")}>{t.levels}</GameButton>
                   <GameButton className="px-1 text-xl" onClick={() => goTo("guide")}>{t.guide}</GameButton>
                   <GameButton className="px-1 text-xl" onClick={() => goTo("help")}>{t.help}</GameButton>
@@ -566,7 +581,7 @@ export function Game() {
                 </div>
               </nav>
             </MenuPage>
-            <MenuPage at={1} active={mode === "endless"}>
+            <MenuPage of="endless" at={1} active={mode === "endless"}>
               <h2 className={PAPER_TITLE}>{t.endlessTitle[0]}<br />{t.endlessTitle[1]}</h2>
               <nav className={MENU} aria-label={t.menuLabel}>
                 <button type="button" className={cn(MODE_SWITCH, "justify-self-start landscape:right-full landscape:mr-3")} onClick={() => setMode("levels")}>
@@ -574,7 +589,7 @@ export function Game() {
                 </button>
                 {purse("endless")}
                 <GameButton main onClick={prepareEndless}>{t.playEndless}</GameButton>
-                <GameButton className="bg-[#f8c84c] hover:bg-[#fce08c]" onClick={() => openRanking("menu")}>{t.ranking}</GameButton>
+                <GameButton className="bg-(color:--gold) hover:bg-(color:--gold-soft)" onClick={() => openRanking("menu")}>{t.ranking}</GameButton>
                 <GameButton onClick={() => goTo("shop")}>{t.shop}</GameButton>
               </nav>
             </MenuPage>
@@ -584,7 +599,7 @@ export function Game() {
           <div className={NOTEBOOK}>
             <div
               onPointerDown={(event) => event.stopPropagation()}
-              className="min-h-0 flex-1 touch-pan-y overflow-y-auto text-left text-xl [--color-accent:#d8402c] [--color-bg:#fff8e4] [--color-ink:#3a2030] [--color-line:#3a2030] [--color-muted:#6c4c58] [--color-panel:#fce8b8] [&_h2]:text-4xl [&_h2]:text-[#d8402c] [&_*]:rounded-none"
+              className="min-h-0 flex-1 touch-pan-y overflow-y-auto text-left text-xl [--color-accent:var(--accent)] [--color-bg:var(--paper)] [--color-ink:var(--ink)] [--color-line:var(--ink)] [--color-muted:#6c4c58] [--color-panel:#fce8b8] [&_h2]:text-4xl [&_h2]:text-(color:--accent) [&_*]:rounded-none"
             >
               <p>{endless ? t.endless : t.levelsMode}</p>
               <Leaderboard key={mode} game={RANKINGS[mode]} lang={lang} score={rankingFrom !== "menu" && hud.score > 0 ? hud.score : null} />
@@ -594,9 +609,9 @@ export function Game() {
         )}
         {phase === "shop" && (
           <div className={NOTEBOOK}>
-            <h2 className="flex items-center gap-3 text-4xl text-[#d8402c]">
+            <h2 className="flex items-center gap-3 text-4xl text-(color:--accent)">
               {t.shop}
-              <span className="flex items-center gap-1.5 text-2xl text-[#3a2030]"><CoinIcon className="size-6" /> {t.coins(coins)}</span>
+              <span className="flex items-center gap-1.5 text-2xl text-(color:--ink)"><CoinIcon className="size-6" /> {t.coins(coins)}</span>
             </h2>
             <Shop t={t} coins={coins} owned={owned} selected={cookware} onTake={take} stock={stock} onBuy={buy} />
             <GameButton onClick={() => goTo("menu")}>{t.back}</GameButton>
@@ -604,8 +619,8 @@ export function Game() {
         )}
         {phase === "levels" && (
           <div className={NOTEBOOK}>
-            <h2 className="pr-10 text-4xl text-[#d8402c]">{t.pickEgg}</h2>
-            <ul className="grid flex-1 grid-cols-5 content-center gap-x-1 gap-y-2 border-2 border-[#3a2030] bg-[#a8b4b0] p-1.5">
+            <h2 className="pr-10 text-4xl text-(color:--accent)">{t.pickEgg}</h2>
+            <ul className="grid flex-1 grid-cols-5 content-center gap-x-1 gap-y-2 border-2 border-(color:--ink) bg-[#a8b4b0] p-1.5">
               {Array.from({ length: LAST_LEVEL }, (_, i) => i + 1).map((n) => {
                 const locked = n > unlocked;
                 return (
@@ -619,7 +634,7 @@ export function Game() {
                       className={cn(
                         "mx-auto grid h-15 w-12 max-w-full place-items-center text-3xl focus-visible:bg-[#f8b800] focus-visible:outline-none",
                         EGG_CLIP,
-                        locked ? "bg-[#74807c] text-[#d0d8d4]" : n === unlocked ? "bg-[#f8c84c]" : "bg-[#fcf0d4] hover:bg-[#f8c84c]",
+                        locked ? "bg-[#74807c] text-[#d0d8d4]" : n === unlocked ? "bg-(color:--gold)" : "bg-[#fcf0d4] hover:bg-(color:--gold)",
                       )}
                     >
                       {n}
@@ -628,13 +643,13 @@ export function Game() {
                 );
               })}
             </ul>
-            <p className="bg-[#fff8e4] text-xl">{t.morePans}</p>
+            <p className="bg-(color:--paper) text-xl">{t.morePans}</p>
             <GameButton onClick={() => goTo("menu")}>{t.back}</GameButton>
           </div>
         )}
         {phase === "guide" && (
           <div className={NOTEBOOK}>
-            <h2 className="pr-10 text-4xl text-[#d8402c]">{t.guide}</h2>
+            <h2 className="pr-10 text-4xl text-(color:--accent)">{t.guide}</h2>
             <ul className="grid min-h-0 flex-1 touch-pan-y content-evenly gap-1 overflow-y-auto">
               {recipes.map((recipe) => (
                 <li key={recipe.id} className="grid gap-1 text-2xl leading-none ">
@@ -646,13 +661,13 @@ export function Game() {
                 </li>
               ))}
             </ul>
-            <p className="bg-[#fff8e4] text-xl leading-5">{t.guideTip}</p>
+            <p className="bg-(color:--paper) text-xl leading-5">{t.guideTip}</p>
             <GameButton onClick={() => goTo("menu")}>{t.back}</GameButton>
           </div>
         )}
         {phase === "help" && (
           <div className={NOTEBOOK}>
-            <h2 className="pr-10 text-4xl text-[#d8402c]">{t.help}</h2>
+            <h2 className="pr-10 text-4xl text-(color:--accent)">{t.help}</h2>
             <div className="grid min-h-0 flex-1 touch-pan-y content-evenly gap-2 overflow-y-auto text-left text-xl leading-5">
               {t.helpLines.map((line) => <p key={line}>{line}</p>)}
             </div>
@@ -664,14 +679,14 @@ export function Game() {
             <p className="sr-only" role="status">{t.feathers(hud.lives)}</p>
             <div className="absolute top-0 left-[32.2%] grid h-[14.8%] w-[41.1%] place-content-center leading-none">
               <p className="text-[calc(var(--u)*10.8)]">{endless ? t.endless : t.level(level)}</p>
-              <p data-testid="score" className="text-[calc(var(--u)*19.8)] leading-[0.75] text-[#d8402c]">{hud.score}</p>
+              <p data-testid="score" className="text-[calc(var(--u)*19.8)] leading-[0.75] text-(color:--accent)">{hud.score}</p>
               <p className="text-[calc(var(--u)*10.8)]">{endless ? hud.served : `${hud.served}/${config.goal}`} {t.eggs}</p>
             </div>
             <div className="absolute top-[90.4%] left-[5.6%] grid h-[7.5%] w-[33.3%] content-center pl-[1.5%] text-left text-[calc(var(--u)*10.1)] leading-none">
               {panCount === 1 ? (
                 <p className="whitespace-nowrap">
                   {t.recipes[hud.recipe].name}
-                  <b className="block text-[calc(var(--u)*11.9)] leading-[0.9] whitespace-nowrap text-[#d8402c]">{hud.stage === 0 ? t.recipes[hud.recipe].action : hud.autoServe ? t.selfServe : t.serve}</b>
+                  <b className="block text-[calc(var(--u)*11.9)] leading-[0.9] whitespace-nowrap text-(color:--accent)">{hud.stage === 0 ? t.recipes[hud.recipe].action : hud.autoServe ? t.selfServe : t.serve}</b>
                 </p>
               ) : (
                 <p className="leading-[0.95]">{t.waitColor[0]}<br />{t.waitColor[1]}</p>
@@ -701,8 +716,8 @@ export function Game() {
               if (event.detail > 0) event.currentTarget.blur();
             }}
             className={cn(
-              "absolute bottom-[1.2%] left-[40.5%] grid size-11 place-items-center border-2 border-[#3a2030] leading-none",
-              hud.seasoned > 0 ? "bg-[#d8402c] text-[#fff8e4]" : "bg-[#f8c84c] hover:bg-[#fce08c]",
+              "absolute bottom-[1.2%] left-[40.5%] grid size-11 place-items-center border-2 border-(color:--ink) leading-none",
+              hud.seasoned > 0 ? "bg-(color:--accent) text-(color:--paper)" : "bg-(color:--gold) hover:bg-(color:--gold-soft)",
             )}
           >
             {hud.seasoned > 0 ? (
@@ -710,7 +725,7 @@ export function Game() {
             ) : (
               <>
                 <PowerIcon id="condimentos" className="size-9" />
-                <span className="absolute -top-2 -right-2 grid min-w-5 place-items-center border-2 border-[#3a2030] bg-[#fff8e4] px-0.5 text-base leading-none">{stock.condimentos}</span>
+                <span className="absolute -top-2 -right-2 grid min-w-5 place-items-center border-2 border-(color:--ink) bg-(color:--paper) px-0.5 text-base leading-none">{stock.condimentos}</span>
               </>
             )}
           </button>
@@ -736,18 +751,18 @@ export function Game() {
             );
           })}
         {phase === "playing" && hud.news && (
-          <p role="status" className="absolute top-[15.5%] left-1/2 z-1 w-max -translate-x-1/2 border-2 border-[#3a2030] bg-[#d8402c] px-3 py-1 text-2xl leading-none text-[#fff8e4]">
+          <p role="status" className="absolute top-[15.5%] left-1/2 z-1 w-max -translate-x-1/2 border-2 border-(color:--ink) bg-(color:--accent) px-3 py-1 text-2xl leading-none text-(color:--paper)">
             {newsText(t, hud.news)}
           </p>
         )}
         {phase === "install" && (
           <Ticket title={t.installTitle}>
-            <img src="/sarten/icon.png" alt="" className="mx-auto size-20 rounded-2xl border-2 border-[#3a2030] [image-rendering:pixelated]" />
+            <img src="/sarten/icon.png" alt="" className="mx-auto size-20 rounded-2xl border-2 border-(color:--ink) [image-rendering:pixelated]" />
             <p className="text-xl leading-5">{t.installWhy}</p>
             <ol className="grid gap-1.5 text-left text-xl leading-5">
               {(platform === "ios" ? t.installIos : t.installAndroid).map((line, i) => (
                 <li key={line} className="flex items-center gap-2">
-                  <span className="grid size-7 shrink-0 place-items-center bg-[#f8c84c]">{i + 1}</span> {line}
+                  <span className="grid size-7 shrink-0 place-items-center bg-(color:--gold)">{i + 1}</span> {line}
                 </li>
               ))}
             </ol>
@@ -760,7 +775,7 @@ export function Game() {
               {endless ? t.endlessLines[0] : `${config.goal} ${t.eggs}`}<br />
               {endless ? t.endlessLines[1] : t.pans(config.pans)}
             </p>
-            {news && <p className="text-2xl leading-5 text-[#d8402c]">{newsText(t, news)}</p>}
+            {news && <p className="text-2xl leading-5 text-(color:--accent)">{newsText(t, news)}</p>}
             {newRecipe && (
               <>
                 <ColorGuide recipe={newRecipe} t={t} />
@@ -770,12 +785,12 @@ export function Game() {
             {!endless && stock.auto > 0 && (
               <GameButton
                 aria-pressed={wantsAuto}
-                className={cn("flex items-center gap-2 px-2 text-left text-xl leading-none", wantsAuto && "bg-[#f8c84c]")}
+                className={cn("flex items-center gap-2 px-2 text-left text-xl leading-none", wantsAuto && "bg-(color:--gold)")}
                 onClick={() => setWantsAuto(!wantsAuto)}
               >
                 <PowerIcon id="auto" className="size-8" />
                 <span className="flex-1">{t.powers.auto.name} ({stock.auto})</span>
-                <span aria-hidden="true" className="grid size-6 place-items-center border-2 border-[#3a2030] bg-[#fff8e4]">{wantsAuto && <span className="size-3 bg-[#d8402c]" />}</span>
+                <span aria-hidden="true" className="grid size-6 place-items-center border-2 border-(color:--ink) bg-(color:--paper)">{wantsAuto && <span className="size-3 bg-(color:--accent)" />}</span>
               </GameButton>
             )}
             <GameButton main onClick={start}>{t.cook}</GameButton>
@@ -801,7 +816,7 @@ export function Game() {
             </p>
             {hud.coins > 0 && <CoinsEarned text={t.coins(hud.coins)} />}
             {hud.canRevive && stock.pluma > 0 && (
-              <GameButton className="flex items-center justify-center gap-1 bg-[#f8c84c] px-1 text-xl hover:bg-[#fce08c]" onClick={continueWithFeather}>
+              <GameButton className="flex items-center justify-center gap-1 bg-(color:--gold) px-1 text-xl hover:bg-(color:--gold-soft)" onClick={continueWithFeather}>
                 <PowerIcon id="pluma" className="size-8" /> {t.useFeather(stock.pluma)}
               </GameButton>
             )}
@@ -819,7 +834,7 @@ export function Game() {
             // Con ratón o dedo, suelta el foco para que espacio siga jugando.
             if (event.detail > 0) event.currentTarget.blur();
           }}
-          className="absolute top-1 right-1 grid size-11 place-items-center border-2 border-[#3a2030] bg-[#f8c84c]"
+          className="absolute top-1 right-1 grid size-11 place-items-center border-2 border-(color:--ink) bg-(color:--gold)"
         >
           {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
         </button>
@@ -840,9 +855,9 @@ function CoinsEarned({ text }: { text: string }) {
 /** Comanda de papel con el borde de abajo rasgado. */
 function Ticket({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="absolute inset-0 isolate grid place-items-center before:fixed before:inset-0 before:-z-10 before:bg-[#3a2030]/45">
-      <div className="grid w-[min(84%,24rem)] gap-3 bg-[#fff8e4] px-4 pt-4 pb-7 [clip-path:polygon(0_0,100%_0,100%_calc(100%-10px),95%_100%,90%_calc(100%-10px),85%_100%,80%_calc(100%-10px),75%_100%,70%_calc(100%-10px),65%_100%,60%_calc(100%-10px),55%_100%,50%_calc(100%-10px),45%_100%,40%_calc(100%-10px),35%_100%,30%_calc(100%-10px),25%_100%,20%_calc(100%-10px),15%_100%,10%_calc(100%-10px),5%_100%,0_calc(100%-10px))]">
-        <h2 className="border-b-2 border-dashed border-[#3a2030] pb-2 text-4xl leading-8 ">{title}</h2>
+    <div className="absolute inset-0 isolate grid place-items-center before:fixed before:inset-0 before:-z-10 before:bg-(color:--ink)/45">
+      <div className="grid w-[min(84%,24rem)] gap-3 bg-(color:--paper) px-4 pt-4 pb-7 [clip-path:polygon(0_0,100%_0,100%_calc(100%-10px),95%_100%,90%_calc(100%-10px),85%_100%,80%_calc(100%-10px),75%_100%,70%_calc(100%-10px),65%_100%,60%_calc(100%-10px),55%_100%,50%_calc(100%-10px),45%_100%,40%_calc(100%-10px),35%_100%,30%_calc(100%-10px),25%_100%,20%_calc(100%-10px),15%_100%,10%_calc(100%-10px),5%_100%,0_calc(100%-10px))]">
+        <h2 className="border-b-2 border-dashed border-(color:--ink) pb-2 text-4xl leading-8 ">{title}</h2>
         {children}
       </div>
     </div>
