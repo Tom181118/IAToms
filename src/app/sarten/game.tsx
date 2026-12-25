@@ -1,6 +1,6 @@
 "use client";
 
-import { Languages, Volume2, VolumeX } from "lucide-react";
+import { Languages, Maximize, Volume2, VolumeX } from "lucide-react";
 import { Jersey_15 } from "next/font/google";
 import { type ComponentProps, type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Leaderboard } from "@/shared/games/leaderboard";
@@ -9,7 +9,7 @@ import { CoinIcon } from "./coin-icon";
 import { earnCoins, readCoins } from "./coins";
 import { ColorGuide } from "./color-guide";
 import { type Cookware, cookwares, readOwned, readSelected, takeCookware } from "./cookware";
-import { drawCoinGain, drawGame, drawSprinkle, drawTitle, layoutFor, panAt, SCREEN_HEIGHT, SCREEN_WIDTH } from "./draw";
+import { drawCoinGain, drawGame, drawSprinkle, drawTitle, layoutFor, type Margin, panAt, SCREEN_HEIGHT, SCREEN_WIDTH } from "./draw";
 import { type Recipe, recipes } from "./eggs";
 import { act, createWorld, LEAVE_SECONDS, mostCooked, revive, STEP, step, type Verdict, type World } from "./engine";
 import { LAST_LEVEL, levelConfig, newsFor, readUnlocked, unlockAfter } from "./levels";
@@ -23,7 +23,7 @@ const pixelFont = Jersey_15({ weight: "400", subsets: ["latin"] });
 const MUTED_KEY = "sarten:muted";
 const BEST_KEY = "sarten:record-huevos";
 
-type Phase = "menu" | "shop" | "levels" | "help" | "guide" | "intro" | "playing" | "won" | "over";
+type Phase = "menu" | "ranking" | "shop" | "levels" | "help" | "guide" | "intro" | "playing" | "won" | "over";
 
 const VERDICT_COLORS: Record<Verdict, string> = {
   raw: "text-[#b4e4f8]",
@@ -40,7 +40,7 @@ const EGG_CLIP =
 
 /** Hojas del recetario: papel rayado en celeste. */
 const NOTEBOOK =
-  "absolute inset-0 flex flex-col justify-between gap-2 bg-[#fff8e4] bg-[repeating-linear-gradient(#0000_0_22px,#c4e8f8_22px_24px)] px-3 pt-4 pb-3";
+  "absolute inset-0 isolate mx-auto flex max-w-md flex-col justify-between gap-2 px-3 pt-4 pb-3 before:fixed before:inset-0 before:-z-10 before:bg-[#fff8e4] before:bg-[repeating-linear-gradient(#0000_0_22px,#c4e8f8_22px_24px)]";
 
 function GameButton({ className, main = false, ...props }: ComponentProps<"button"> & { main?: boolean }) {
   return (
@@ -79,6 +79,11 @@ function fryingLevel(world: World) {
 const readBest = () => Number(localStorage.getItem(BEST_KEY)) || 0;
 
 export function Game() {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const marginRef = useRef<Margin>({ x: 0, y: 0 });
+  /** Pantalla a la que vuelve el ranking. */
+  const [rankingFrom, setRankingFrom] = useState<"menu" | "over" | "won">("menu");
+  const [canFullscreen, setCanFullscreen] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef(createWorld());
   /** Cuándo cae en el plato el último huevo servido. */
@@ -116,6 +121,7 @@ export function Game() {
     setMuted(localStorage.getItem(MUTED_KEY) === "1");
     setBest(readBest());
     refreshShop();
+    setCanFullscreen(document.fullscreenEnabled);
     setLang(readLang(localStorage));
     setUnlocked(readUnlocked(localStorage));
     const onVisibility = () => (document.hidden ? soundRef.current?.pause() : soundRef.current?.unlock());
@@ -141,6 +147,39 @@ export function Game() {
     setMuted(next);
     soundRef.current?.setMuted(next);
     localStorage.setItem(MUTED_KEY, next ? "1" : "0");
+  }
+
+  useEffect(() => {
+    const root = rootRef.current;
+    const canvas = canvasRef.current;
+    if (!root || !canvas) return;
+    // La cocina se agranda hasta donde quepa entera y el lienzo cubre lo que sobre con piso.
+    const observer = new ResizeObserver(() => {
+      const { clientWidth, clientHeight } = root;
+      const unit = Math.min(clientWidth / SCREEN_WIDTH, clientHeight / SCREEN_HEIGHT);
+      const margin = {
+        x: Math.ceil(Math.max(0, clientWidth / unit - SCREEN_WIDTH) / 2),
+        y: Math.ceil(Math.max(0, clientHeight / unit - SCREEN_HEIGHT) / 2),
+      };
+      marginRef.current = margin;
+      canvas.width = SCREEN_WIDTH + margin.x * 2;
+      canvas.height = SCREEN_HEIGHT + margin.y * 2;
+      canvas.style.width = `${canvas.width * unit}px`;
+      canvas.style.height = `${canvas.height * unit}px`;
+      root.style.setProperty("--u", `${unit}px`);
+    });
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, []);
+
+  function toggleFullscreen() {
+    const change = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+    change.catch(() => {});
+  }
+
+  function openRanking(from: "menu" | "over" | "won") {
+    setRankingFrom(from);
+    goTo("ranking");
   }
 
   function switchLang() {
@@ -233,8 +272,9 @@ export function Game() {
   function onPointerDown(event: PointerEvent) {
     const box = canvasRef.current?.getBoundingClientRect();
     if (!box) return;
-    const x = ((event.clientX - box.left) / box.width) * SCREEN_WIDTH;
-    const y = ((event.clientY - box.top) / box.height) * SCREEN_HEIGHT;
+    const margin = marginRef.current;
+    const x = ((event.clientX - box.left) / box.width) * (SCREEN_WIDTH + margin.x * 2) - margin.x;
+    const y = ((event.clientY - box.top) / box.height) * (SCREEN_HEIGHT + margin.y * 2) - margin.y;
     cook(panAt(worldRef.current.pans.length, x, y));
   }
 
@@ -307,9 +347,9 @@ export function Game() {
         if (world.status !== "playing") finish(world);
       }
       const title = phaseRef.current === "menu" || phaseRef.current === "help" || phaseRef.current === "guide" || phaseRef.current === "levels" || phaseRef.current === "shop";
-      if (title) drawTitle(ctx!, cookwareRef.current, now / 1000);
+      if (title) drawTitle(ctx!, marginRef.current, cookwareRef.current, now / 1000);
       else {
-        drawGame(ctx!, world, platedRef.current, now / 1000);
+        drawGame(ctx!, marginRef.current, world, platedRef.current, now / 1000);
         drawSprinkle(ctx!, world.pans.length, (now - sprinkledAt.current) / 1000);
         drawCoinGain(ctx!, coinGain.current, (now - coinAt.current) / 1000);
       }
@@ -326,27 +366,31 @@ export function Game() {
   const finished = phase === "won" && level === LAST_LEVEL;
 
   return (
-    <>
-      <div
+    <div
+      ref={rootRef}
+      className="fixed inset-0 grid touch-none place-items-center overflow-hidden overscroll-none bg-[#b4e4f8] [--u:min(100vw/180,100dvh/280)]"
+      onPointerDown={onPointerDown}
+      // En móvil el audio solo se desbloquea al levantar el dedo.
+      onPointerUp={() => soundRef.current?.unlock()}
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      <canvas
+        ref={canvasRef}
+        width={SCREEN_WIDTH}
+        height={SCREEN_HEIGHT}
+        className="absolute top-1/2 left-1/2 h-[calc(var(--u)*280)] w-[calc(var(--u)*180)] max-w-none -translate-1/2 [image-rendering:pixelated]"
+        role="img"
+        aria-label={t.canvas}
+      />
+      <main
         lang={lang}
-        onPointerDown={onPointerDown}
-        // En móvil el audio solo se desbloquea al levantar el dedo.
-        onPointerUp={() => soundRef.current?.unlock()}
-        className={`${pixelFont.className} @container [font-synthesis:none] relative mx-auto w-[min(100%,46dvh)] min-w-60 cursor-pointer touch-none overflow-hidden border-4 border-[#f8c84c] text-center text-[#3a2030] select-none`}
+        className={`${pixelFont.className} relative h-[calc(var(--u)*280)] w-[calc(var(--u)*180)] text-center text-[#3a2030] select-none [font-synthesis:none]`}
       >
-        <canvas
-          ref={canvasRef}
-          width={SCREEN_WIDTH}
-          height={SCREEN_HEIGHT}
-          className="block aspect-[9/14] w-full [image-rendering:pixelated]"
-          role="img"
-          aria-label={t.canvas}
-        />
         {phase === "menu" && (
-          <div className="absolute inset-0 flex flex-col justify-between px-6 pb-3">
-            <h2 className="absolute top-0 left-[28.9%] grid h-[14.8%] w-[47.8%] place-content-center text-[12cqw] leading-[0.8] text-[#d8402c]">
+          <div className="absolute inset-0">
+            <h1 className="absolute top-0 left-[28.9%] grid h-[14.8%] w-[47.8%] place-content-center text-[calc(var(--u)*21.6)] leading-[0.8] text-[#d8402c]">
               Cook<br />the Egg
-            </h2>
+            </h1>
             {/* Se anuncia en el idioma al que cambia. */}
             <GameButton
               lang={lang === "es" ? "en" : "es"}
@@ -355,7 +399,7 @@ export function Game() {
             >
               <Languages size={18} aria-hidden="true" /> {lang === "es" ? "English" : "Español"}
             </GameButton>
-            <nav className="mt-auto grid gap-1.5" aria-label={t.menuLabel}>
+            <nav className="absolute inset-x-0 bottom-3 mx-auto grid max-w-md gap-1.5 px-6" aria-label={t.menuLabel}>
               <div className="flex items-center justify-between border-2 border-[#3a2030] bg-[#fce08c] px-2 py-1 text-xl leading-none">
                 <p className="flex items-center gap-1.5"><CoinIcon className="size-5" /> {t.coins(coins)}</p>
                 {best > 0 && <p>{t.best(best)}</p>}
@@ -366,8 +410,25 @@ export function Game() {
                 <GameButton className="px-1 text-xl" onClick={() => goTo("levels")}>{t.levels}</GameButton>
                 <GameButton className="px-1 text-xl" onClick={() => goTo("guide")}>{t.guide}</GameButton>
                 <GameButton className="px-1 text-xl" onClick={() => goTo("help")}>{t.help}</GameButton>
+                <GameButton className={cn("px-1 text-xl", !canFullscreen && "col-span-2")} onClick={() => openRanking("menu")}>{t.ranking}</GameButton>
+                {canFullscreen && (
+                  <GameButton className="flex items-center justify-center gap-1.5 px-1 text-lg leading-none" onClick={toggleFullscreen}>
+                    <Maximize size={16} aria-hidden="true" /> {t.fullscreen}
+                  </GameButton>
+                )}
               </div>
             </nav>
+          </div>
+        )}
+        {phase === "ranking" && (
+          <div className={NOTEBOOK}>
+            <div
+              onPointerDown={(event) => event.stopPropagation()}
+              className="min-h-0 flex-1 touch-pan-y overflow-y-auto text-left text-xl [--color-accent:#d8402c] [--color-bg:#fff8e4] [--color-ink:#3a2030] [--color-line:#3a2030] [--color-muted:#6c4c58] [--color-panel:#fce8b8] [&_h2]:text-4xl [&_h2]:text-[#d8402c] [&_*]:rounded-none"
+            >
+              <Leaderboard game="sarten" lang={lang} score={rankingFrom !== "menu" && hud.score > 0 ? hud.score : null} />
+            </div>
+            <GameButton onClick={() => goTo(rankingFrom)}>{t.back}</GameButton>
           </div>
         )}
         {phase === "shop" && (
@@ -395,7 +456,7 @@ export function Game() {
                       onPointerDown={(event) => event.stopPropagation()}
                       onClick={() => prepare(n)}
                       className={cn(
-                        "grid h-14 w-full place-items-center text-3xl focus-visible:bg-[#f8b800] focus-visible:outline-none",
+                        "mx-auto grid h-15 w-12 max-w-full place-items-center text-3xl focus-visible:bg-[#f8b800] focus-visible:outline-none",
                         EGG_CLIP,
                         locked ? "bg-[#74807c] text-[#d0d8d4]" : n === unlocked ? "bg-[#f8c84c]" : "bg-[#fcf0d4] hover:bg-[#f8c84c]",
                       )}
@@ -441,15 +502,15 @@ export function Game() {
           <>
             <p className="sr-only" role="status">{t.feathers(hud.lives)}</p>
             <div className="absolute top-0 left-[32.2%] grid h-[14.8%] w-[41.1%] place-content-center leading-none">
-              <p className="text-[6cqw]">{t.level(level)}</p>
-              <p data-testid="score" className="text-[11cqw] leading-[0.75] text-[#d8402c]">{hud.score}</p>
-              <p className="text-[6cqw]">{hud.served}/{config.goal} {t.eggs}</p>
+              <p className="text-[calc(var(--u)*10.8)]">{t.level(level)}</p>
+              <p data-testid="score" className="text-[calc(var(--u)*19.8)] leading-[0.75] text-[#d8402c]">{hud.score}</p>
+              <p className="text-[calc(var(--u)*10.8)]">{hud.served}/{config.goal} {t.eggs}</p>
             </div>
-            <div className="absolute top-[90.4%] left-[5.6%] grid h-[7.5%] w-[33.3%] content-center pl-[1.5%] text-left text-[5.6cqw] leading-none">
+            <div className="absolute top-[90.4%] left-[5.6%] grid h-[7.5%] w-[33.3%] content-center pl-[1.5%] text-left text-[calc(var(--u)*10.1)] leading-none">
               {config.pans === 1 ? (
                 <p className="whitespace-nowrap">
                   {t.recipes[hud.recipe].name}
-                  <b className="block text-[6.6cqw] leading-[0.9] whitespace-nowrap text-[#d8402c]">{hud.stage === 0 ? t.recipes[hud.recipe].action : hud.autoServe ? t.selfServe : t.serve}</b>
+                  <b className="block text-[calc(var(--u)*11.9)] leading-[0.9] whitespace-nowrap text-[#d8402c]">{hud.stage === 0 ? t.recipes[hud.recipe].action : hud.autoServe ? t.selfServe : t.serve}</b>
                 </p>
               ) : (
                 <p className="leading-[0.95]">{t.waitColor[0]}<br />{t.waitColor[1]}</p>
@@ -462,9 +523,9 @@ export function Game() {
             role="img"
             aria-label={t.coins(coins)}
             data-testid="coins"
-            className={`absolute top-[90.4%] left-[56%] flex h-[7.5%] items-center gap-[1cqw] text-[7.5cqw] leading-none text-[#f8d048] ${OUTLINE}`}
+            className={`absolute top-[90.4%] left-[56%] flex h-[7.5%] items-center gap-[calc(var(--u)*1.8)] text-[calc(var(--u)*13.5)] leading-none text-[#f8d048] ${OUTLINE}`}
           >
-            <CoinIcon className="size-[7cqw]" />
+            <CoinIcon className="size-[calc(var(--u)*12.6)]" />
             {coins}
           </p>
         )}
@@ -504,12 +565,12 @@ export function Game() {
                 className={cn(
                   "absolute w-max -translate-x-1/2 -translate-y-1/2 leading-none ",
                   OUTLINE,
-                  config.pans === 1 ? "text-[11cqw]" : "text-[7.5cqw]",
+                  config.pans === 1 ? "text-[calc(var(--u)*19.8)]" : "text-[calc(var(--u)*13.5)]",
                   VERDICT_COLORS[verdict],
                 )}
               >
                 {t.verdicts[verdict]}
-                {verdict === "perfect" && hud.streak > 1 && <span className="mt-1 block text-[6cqw]">{t.streak(hud.streak)}</span>}
+                {verdict === "perfect" && hud.streak > 1 && <span className="mt-1 block text-[calc(var(--u)*10.8)]">{t.streak(hud.streak)}</span>}
               </p>
             );
           })}
@@ -548,6 +609,7 @@ export function Game() {
             </p>
             <CoinsEarned text={t.coins(hud.coins)} />
             {!finished && <GameButton main onClick={() => prepare(level + 1, hud.score)}>{t.next}</GameButton>}
+            {finished && <GameButton main onClick={() => openRanking("won")}>{t.saveScore}</GameButton>}
             <GameButton onClick={() => goTo("menu")}>{t.menu}</GameButton>
           </Ticket>
         )}
@@ -564,6 +626,7 @@ export function Game() {
               </GameButton>
             )}
             <GameButton main onClick={() => prepare(level)}>{t.retry}</GameButton>
+            {hud.score > 0 && <GameButton onClick={() => openRanking("over")}>{t.saveScore}</GameButton>}
             <GameButton onClick={() => goTo("menu")}>{t.menu}</GameButton>
           </Ticket>
         )}
@@ -580,9 +643,8 @@ export function Game() {
         >
           {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
         </button>
-      </div>
-      <Leaderboard game="sarten" lang={lang} score={(phase === "over" || finished) && hud.score > 0 ? hud.score : null} />
-    </>
+      </main>
+    </div>
   );
 }
 
@@ -597,8 +659,8 @@ function CoinsEarned({ text }: { text: string }) {
 /** Comanda de papel con el borde de abajo rasgado. */
 function Ticket({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="absolute inset-0 grid place-items-center bg-[#3a2030]/45">
-      <div className="grid w-[84%] gap-3 bg-[#fff8e4] px-4 pt-4 pb-7 [clip-path:polygon(0_0,100%_0,100%_calc(100%-10px),95%_100%,90%_calc(100%-10px),85%_100%,80%_calc(100%-10px),75%_100%,70%_calc(100%-10px),65%_100%,60%_calc(100%-10px),55%_100%,50%_calc(100%-10px),45%_100%,40%_calc(100%-10px),35%_100%,30%_calc(100%-10px),25%_100%,20%_calc(100%-10px),15%_100%,10%_calc(100%-10px),5%_100%,0_calc(100%-10px))]">
+    <div className="absolute inset-0 isolate grid place-items-center before:fixed before:inset-0 before:-z-10 before:bg-[#3a2030]/45">
+      <div className="grid w-[min(84%,24rem)] gap-3 bg-[#fff8e4] px-4 pt-4 pb-7 [clip-path:polygon(0_0,100%_0,100%_calc(100%-10px),95%_100%,90%_calc(100%-10px),85%_100%,80%_calc(100%-10px),75%_100%,70%_calc(100%-10px),65%_100%,60%_calc(100%-10px),55%_100%,50%_calc(100%-10px),45%_100%,40%_calc(100%-10px),35%_100%,30%_calc(100%-10px),25%_100%,20%_calc(100%-10px),15%_100%,10%_calc(100%-10px),5%_100%,0_calc(100%-10px))]">
         <h2 className="border-b-2 border-dashed border-[#3a2030] pb-2 text-4xl leading-8 ">{title}</h2>
         {children}
       </div>

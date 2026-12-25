@@ -5,7 +5,7 @@ import { drawFeather, drawHen, type Mood } from "./hen";
 import type { Level } from "./levels";
 import type { PowerId } from "./powers";
 
-/** La cocina vista desde arriba. */
+/** La cocina vista desde arriba. Es la parte que siempre se ve; el piso sigue hasta el borde de la pantalla. */
 export const SCREEN_WIDTH = 180;
 export const SCREEN_HEIGHT = 280;
 
@@ -53,6 +53,9 @@ export function panAt(pans: number, x: number, y: number) {
 
 type Ctx = CanvasRenderingContext2D;
 
+/** Píxeles de piso que sobran a cada lado y arriba y abajo de la cocina. */
+export type Margin = { x: number; y: number };
+
 function rect(ctx: Ctx, color: string, x: number, y: number, w: number, h: number) {
   ctx.fillStyle = color;
   ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
@@ -67,11 +70,12 @@ function disc(ctx: Ctx, color: string, cx: number, cy: number, r: number) {
 }
 
 /** Piso de azulejo celeste y blanco, con una flor en los blancos y un rombo en los celestes. */
-function drawFloor(ctx: Ctx) {
-  rect(ctx, "#fcfcfc", 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
-  for (let row = 0; row * TILE < SCREEN_HEIGHT; row++) {
+function drawFloor(ctx: Ctx, margin: Margin) {
+  ctx.setTransform(1, 0, 0, 1, margin.x, margin.y);
+  rect(ctx, "#fcfcfc", -margin.x, -margin.y, SCREEN_WIDTH + margin.x * 2, SCREEN_HEIGHT + margin.y * 2);
+  for (let row = Math.floor(-margin.y / TILE); row * TILE < SCREEN_HEIGHT + margin.y; row++) {
     const y = row * TILE;
-    for (let col = 0; col * TILE < SCREEN_WIDTH; col++) {
+    for (let col = Math.floor(-margin.x / TILE); col * TILE < SCREEN_WIDTH + margin.x; col++) {
       const x = col * TILE;
       // Debajo de la estufa no se ve.
       if (y > STOVE_Y && y + TILE < COUNTER_Y && x > SIDE && x + TILE < SCREEN_WIDTH - SIDE) continue;
@@ -98,6 +102,13 @@ function drawPaper(ctx: Ctx, x: number, y: number, w: number, h: number) {
     rect(ctx, PAPER, x + i, y + h, 2, 2);
     rect(ctx, INK, x + i + 3, y + h, 3, 1);
   }
+}
+
+/** Chinche que sujeta el papel de arriba. */
+function drawPin(ctx: Ctx, x: number) {
+  disc(ctx, INK, x, 0, 3);
+  disc(ctx, "#d8402c", x, 0, 2);
+  rect(ctx, PAPER, x - 1, -1, 1, 1);
 }
 
 function drawBurner(ctx: Ctx, x: number, y: number, r: number) {
@@ -320,7 +331,7 @@ function drawAction(ctx: Ctx, spot: Spot, recipe: Recipe, tone: number, t: numbe
   drawEgg(ctx, recipe, stage, tone, { x: spot.x, y: spot.y, scale, turn: stage ? 1 : 1 - t * 0.9 });
 }
 
-function drawContents(ctx: Ctx, spot: Spot, pan: Pan, config: Level, time: number) {
+function drawContents(ctx: Ctx, spot: Spot, pan: Pan, config: Level, margin: Margin, time: number) {
   const tone = toneOf(pan.stage, pan.cooked, config.good);
   const scale = spot.r / FULL_RADIUS;
   if (pan.phase === "leaving") {
@@ -328,7 +339,7 @@ function drawContents(ctx: Ctx, spot: Spot, pan: Pan, config: Level, time: numbe
     const height = Math.sin(t * Math.PI);
     // Lo servido cae en el plato; lo que se echó a perder sale por el lado más cercano.
     const [toX, toY, size] = isFailure(pan.verdict)
-      ? [spot.x > SCREEN_WIDTH / 2 ? SCREEN_WIDTH + 45 : -45, spot.y, scale]
+      ? [spot.x > SCREEN_WIDTH / 2 ? SCREEN_WIDTH + margin.x + 45 : -margin.x - 45, spot.y, scale]
       : [PLATE.x, PLATE.y, 0.34];
     drawEgg(ctx, pan.recipe, pan.stage, tone, {
       x: Math.round(spot.x + (toX - spot.x) * t),
@@ -357,13 +368,14 @@ function moodOf({ pans, config }: World): Mood {
 }
 
 /** Dibuja la partida. `plated` es el último huevo servido, que se queda en el plato. */
-export function drawGame(ctx: Ctx, world: World, plated: Recipe | null, time: number) {
+export function drawGame(ctx: Ctx, margin: Margin, world: World, plated: Recipe | null, time: number) {
   const { pans, config } = world;
   const spots = layoutFor(pans.length);
-  drawFloor(ctx);
+  drawFloor(ctx, margin);
   const watched = spots[mostCooked(world)];
   drawHen(ctx, 23, 23, moodOf(world), watched.x > 60 ? 1 : 0, time);
   drawPaper(ctx, 58, 0, 74, 41);
+  drawPin(ctx, 95);
   for (let i = 0; i < LIVES; i++) drawFeather(ctx, 155 + i * 9, 40, i < world.lives);
   drawStove(ctx, spots, pans.map((pan) => pan.flame));
   drawPaper(ctx, 10, 253, 60, 21);
@@ -377,7 +389,7 @@ export function drawGame(ctx: Ctx, world: World, plated: Recipe | null, time: nu
   });
   pans.forEach((pan, i) => drawGuide(ctx, spots[i].guide, pan));
   const contents = (pan: Pan, i: number) => {
-    drawContents(ctx, spots[i], pan, config, time);
+    drawContents(ctx, spots[i], pan, config, margin, time);
     if (world.seasoned > 0 && pan.phase === "cooking") drawSpices(ctx, spots[i], 26);
   };
   // Lo que vuela se dibuja al final, por encima de las demás sartenes.
@@ -497,11 +509,12 @@ export function drawCoinGain(ctx: Ctx, coins: number, age: number) {
 }
 
 /** Portada: una sartén que va haciendo cada receta. */
-export function drawTitle(ctx: Ctx, cookware: Cookware, time: number) {
+export function drawTitle(ctx: Ctx, margin: Margin, cookware: Cookware, time: number) {
   const spots = layoutFor(1);
-  drawFloor(ctx);
+  drawFloor(ctx, margin);
   drawHen(ctx, 23, 23, Math.floor(time / 2.4) % 2 ? "happy" : "calm", 1, time);
   drawPaper(ctx, 52, 0, 86, 41);
+  drawPin(ctx, 95);
   drawStove(ctx, spots, [2]);
   drawFlames(ctx, spots[0], 2, time);
   drawCookware(ctx, cookware, spots[0]);

@@ -39,7 +39,7 @@ function PanIcon({ cookware }: { cookware: Cookware }) {
     ctx.clearRect(0, 0, 50, 32);
     drawCookware(ctx, cookware, { x: 16, y: 16, r: 15, handle: "right" });
   }, [cookware]);
-  return <canvas ref={ref} width={50} height={32} className="w-[21cqw] shrink-0 [image-rendering:pixelated]" aria-hidden="true" />;
+  return <canvas ref={ref} width={50} height={32} className="w-[calc(var(--u)*37.8)] shrink-0 [image-rendering:pixelated]" aria-hidden="true" />;
 }
 
 function CookwareList({
@@ -105,9 +105,9 @@ function PowerList({ t, coins, stock, onBuy }: { t: Texts; coins: number; stock:
             onClick={() => onBuy(power)}
             className={cn(CARD, "py-2")}
           >
-            <PowerIcon id={power.id} className="w-[17cqw]" />
+            <PowerIcon id={power.id} className="w-[calc(var(--u)*30.6)]" />
             <span className="grid flex-1 gap-1">
-              <span className="flex items-center justify-between gap-1 text-[7cqw] leading-none">
+              <span className="flex items-center justify-between gap-1 text-[calc(var(--u)*12.6)] leading-none">
                 {t.powers[power.id].name}
                 <Price t={t} coins={power.price} />
               </span>
