@@ -25,7 +25,7 @@ const STARS = Array.from({ length: 22 }, (_, i) => ({ x: (i * 67 + 11) % SCREEN_
 const SKYLINE = [45, 70, 35, 85, 55, 75, 40, 62];
 const SKYLINE_WIDTH = 30;
 
-function drawSky(ctx: CanvasRenderingContext2D, frame: number) {
+export function drawSky(ctx: CanvasRenderingContext2D, frame: number) {
   SKY.forEach(({ y, color }, i) => {
     ctx.fillStyle = color;
     ctx.fillRect(0, y, SCREEN_WIDTH, SCREEN_HEIGHT + BLEED - y);

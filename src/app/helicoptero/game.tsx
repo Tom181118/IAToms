@@ -12,6 +12,7 @@ import { EXPLOSION_SECONDS } from "./explosion";
 import { LevelsScreen, MenuScreen, PixelButton, ShopScreen } from "./menu";
 import { PowerIcon } from "./power-icon";
 import { buyPowerUp, CLEAR_SECONDS, EMPTY_STOCK, type PowerUp, spendPowerUp } from "./powerups";
+import { drawAirport, drawHangar } from "./scenes";
 import { type Garage, readGarage, takeShip } from "./shop";
 import { createSound, type Sound } from "./sound";
 import { shipFor, type Vehicle, vehicles } from "./vehicles";
@@ -202,7 +203,9 @@ export function Game() {
         setPhase("over");
       }
 
-      draw(ctx!, world, shipRef.current, now / 1000, crashAge, calm);
+      if (phaseRef.current === "shop") drawHangar(ctx!, shipRef.current, now / 1000);
+      else if (phaseRef.current === "menu" || phaseRef.current === "levels") drawAirport(ctx!, shipRef.current, now / 1000);
+      else draw(ctx!, world, shipRef.current, now / 1000, crashAge, calm);
       frame = requestAnimationFrame(loop);
     }
     frame = requestAnimationFrame(loop);
@@ -240,7 +243,7 @@ export function Game() {
         )}
         {phase === "shop" && <ShopScreen garage={garage} onChooseShip={chooseShip} onBuyPowerUp={buy} onBack={() => goTo("menu")} />}
         {phase === "levels" && <LevelsScreen onPlay={() => goTo("ready")} onBack={() => goTo("menu")} />}
-        <p className="absolute top-5 left-2 flex items-center gap-1 text-xs" aria-label={`${garage.coins} monedas`}>
+        <p className="absolute top-4 left-2 flex items-center gap-1 bg-black p-1.5 text-xs" aria-label={`${garage.coins} monedas`}>
           <CoinIcon />
           {garage.coins}
           {double && <span className="text-[#f8b800]">x2</span>}

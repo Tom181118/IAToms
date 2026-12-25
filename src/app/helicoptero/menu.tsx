@@ -23,9 +23,9 @@ export function PixelButton({ className, ...props }: ComponentProps<"button">) {
 
 export function MenuScreen({ onPlay, onShop, onLevels }: { onPlay: () => void; onShop: () => void; onLevels: () => void }) {
   return (
-    <div className="absolute inset-0 flex flex-col justify-between px-6 pt-[37%] pb-[16%]">
+    <div className="absolute inset-0 flex flex-col justify-between px-6 pt-[37%] pb-2">
       <h2 className="text-lg text-[#f8b800]">Helicóptero</h2>
-      <nav className="grid gap-3" aria-label="Menú del juego">
+      <nav className="grid gap-1.5" aria-label="Menú del juego">
         <PixelButton onClick={onPlay}>Inicio</PixelButton>
         <PixelButton onClick={onShop}>Tienda</PixelButton>
         <PixelButton onClick={onLevels}>Niveles</PixelButton>
@@ -68,8 +68,8 @@ export function ShopScreen({
 }) {
   const [tab, setTab] = useState<"ships" | "powers">("ships");
   return (
-    <div className="absolute inset-0 flex flex-col gap-2 bg-black/75 px-2 pt-16 pb-2">
-      <h2 className="sr-only">Tienda</h2>
+    <div className="absolute inset-0 flex flex-col gap-2 px-2 pt-16 pb-2">
+      <h2 className="absolute inset-x-0 top-5 text-sm">Hangar</h2>
       <div className="grid shrink-0 grid-cols-2 gap-1.5">
         {(["ships", "powers"] as const).map((id) => (
           <PixelButton
