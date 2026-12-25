@@ -16,7 +16,8 @@ import { act, canRevive, createEndlessWorld, createWorld, LEAVE_SECONDS, mostCoo
 import { type InstallPrompt, isInstalled, type Platform, platformOf } from "./install";
 import { endlessTempo, LAST_LEVEL, levelConfig, newsFor, readUnlocked, unlockAfter } from "./levels";
 import { drawLoft, loft, prepareLoft } from "./loft";
-import { buyPower, EMPTY_STOCK, type Power, readSeasoned, readStock, saveSeasoned, SEASONED_EGGS, spendPower } from "./powers";
+import { refundCookware } from "./refund";
+import { powers, buyPower, EMPTY_STOCK, type Power, readSeasoned, readStock, saveSeasoned, SEASONED_EGGS, spendPower } from "./powers";
 import { NAME_LENGTH, nameAsked, readName, saveName, sendRecord, shouldAskName } from "./player";
 import { PowerIcon, Shop } from "./shop";
 import { Splash } from "./splash";
@@ -32,7 +33,7 @@ type Mode = keyof typeof BEST_KEYS;
 /** Cada modo tiene su ranking. */
 const RANKINGS = { levels: "sarten", endless: "sarten-infinito" } as const;
 
-type Phase = "menu" | "name" | "install" | "ranking" | "shop" | "levels" | "help" | "guide" | "intro" | "playing" | "won" | "over";
+type Phase = "menu" | "refund" | "name" | "install" | "ranking" | "shop" | "levels" | "help" | "guide" | "intro" | "playing" | "won" | "over";
 
 const VERDICT_COLORS: Record<Verdict, string> = {
   raw: "text-[#b4e4f8]",
@@ -154,6 +155,8 @@ export function Game() {
   const [wantsAuto, setWantsAuto] = useState(false);
   const [owned, setOwned] = useState<readonly Cookware[]>([cookwares[0]]);
   const [lang, setLang] = useState<Lang>("es");
+  /** Poderes regalados al reiniciar las sartenes. */
+  const [gifts, setGifts] = useState(EMPTY_STOCK);
   const [name, setName] = useState("");
   /** Pantalla a la que se vuelve tras poner el nombre. */
   const [nameFrom, setNameFrom] = useState<Phase>("menu");
@@ -188,12 +191,17 @@ export function Game() {
   }, []);
 
   useEffect(() => {
-    welcome();
+    // Va antes de leer la tienda, que se carga en el efecto siguiente.
+    const refund = refundCookware(localStorage);
+    if (refund) {
+      setGifts(refund);
+      goTo("refund");
+    } else if (phaseRef.current !== "refund") welcome();
     setName(readName(localStorage));
     // Récords de antes de tener nombre, o que no pudieron enviarse.
     void sendBest("levels");
     void sendBest("endless");
-  }, [welcome, sendBest]);
+  }, [welcome, sendBest, goTo]);
 
   useEffect(() => {
     setMuted(localStorage.getItem(MUTED_KEY) === "1");
@@ -296,6 +304,11 @@ export function Game() {
   function askName(from: Phase) {
     setNameFrom(from);
     goTo("name");
+  }
+
+  function closeRefund() {
+    goTo("menu");
+    welcome();
   }
 
   function closeName() {
@@ -847,6 +860,21 @@ export function Game() {
           <p role="status" className="absolute top-[15.5%] left-1/2 z-1 w-max -translate-x-1/2 border-2 border-(color:--ink) bg-(color:--accent) px-3 py-1 text-2xl leading-none text-(color:--paper)">
             {newsText(t, hud.news)}
           </p>
+        )}
+        {phase === "refund" && (
+          <Ticket title={t.refundTitle}>
+            <p className="text-xl leading-5">{t.refundLines[0]}</p>
+            <p className="text-2xl leading-5 text-(color:--accent)">{t.refundLines[1]}</p>
+            <ul className="grid gap-1 text-left text-2xl leading-none">
+              {powers.filter(({ id }) => gifts[id] > 0).map(({ id }) => (
+                <li key={id} className="flex items-center gap-2">
+                  <PowerIcon id={id} className="size-10 short:size-7" />
+                  <span className="flex-1">{t.powers[id].name}</span> x{gifts[id]}
+                </li>
+              ))}
+            </ul>
+            <GameButton main onClick={closeRefund}>{t.thanks}</GameButton>
+          </Ticket>
         )}
         {phase === "install" && (
           <Ticket title={t.installTitle}>

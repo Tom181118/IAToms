@@ -28,9 +28,11 @@ export function readStock(store: Pick<Store, "getItem">): Stock {
   return { pluma: readCount(store, stockKey("pluma")), auto: readCount(store, stockKey("auto")), condimentos: readCount(store, stockKey("condimentos")) };
 }
 
+export const addPower = (store: Store, id: PowerId) => store.setItem(stockKey(id), String(readStock(store)[id] + 1));
+
 export function buyPower(store: Store, { id, price }: Power) {
   if (!spendCoins(store, price)) return false;
-  store.setItem(stockKey(id), String(readStock(store)[id] + 1));
+  addPower(store, id);
   return true;
 }
 

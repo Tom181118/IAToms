@@ -63,6 +63,12 @@ export function readSelected(store: Pick<Store, "getItem">): Cookware {
   return readOwned(store).find((cookware) => cookware.id === id) ?? cookwares[0];
 }
 
+/** Deja solo la de hierro. */
+export function resetCookware(store: Pick<Store, "setItem">) {
+  store.setItem(OWNED_KEY, cookwares[0].id);
+  store.setItem(SELECTED_KEY, cookwares[0].id);
+}
+
 /** Usa una sartén, y antes la compra si hace falta y ya se llegó a su nivel. Comprada una vez, es para siempre. */
 export function takeCookware(store: Store, cookware: Cookware): "selected" | "bought" | "locked" | "no-coins" {
   const owned = readOwned(store);
