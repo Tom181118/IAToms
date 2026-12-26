@@ -9,15 +9,38 @@ export type Level = {
   fleet: Vehicle[];
   /** Obstáculos que salen. */
   kinds: readonly Kind[];
+  /** Nivel que hay que completar antes, y cuántas veces. */
+  requires?: { level: Level; times: number };
 };
 
+const city: Level = { id: "ciudad", name: "Ciudad", fleet: vehicles, kinds: CITY_KINDS };
+
 export const levels: Level[] = [
-  { id: "ciudad", name: "Ciudad", fleet: vehicles, kinds: CITY_KINDS },
-  { id: "selva", name: "Selva", fleet: jungleFleet, kinds: JUNGLE_KINDS },
+  city,
+  { id: "selva", name: "Selva", fleet: jungleFleet, kinds: JUNGLE_KINDS, requires: { level: city, times: 2 } },
 ];
 
 const LEVEL_KEY = "helicoptero:level";
 
-/** Último nivel jugado. */
-export const readLevel = (storage: Storage) => levels.find(({ id }) => id === storage.getItem(LEVEL_KEY)) ?? levels[0];
+const completedKey = (level: Level) => `helicoptero:completed:${level.id}`;
+
+/** Un nivel se completa al llegar a su última nave; después se puede seguir volando. */
+export const goalOf = (level: Level) => level.fleet[level.fleet.length - 1].from;
+
+/** Partidas en las que se ha completado. */
+export function readCompleted(storage: Storage, level: Level) {
+  const times = Number(storage.getItem(completedKey(level)));
+  return Number.isSafeInteger(times) && times > 0 ? times : 0;
+}
+
+export function addCompleted(storage: Storage, level: Level) {
+  storage.setItem(completedKey(level), String(readCompleted(storage, level) + 1));
+}
+
+export const isUnlocked = (storage: Storage, { requires }: Level) =>
+  !requires || readCompleted(storage, requires.level) >= requires.times;
+
+/** Último nivel jugado, si sigue disponible. */
+export const readLevel = (storage: Storage) =>
+  levels.find((level) => level.id === storage.getItem(LEVEL_KEY) && isUnlocked(storage, level)) ?? levels[0];
 export const saveLevel = (storage: Storage, level: Level) => storage.setItem(LEVEL_KEY, level.id);

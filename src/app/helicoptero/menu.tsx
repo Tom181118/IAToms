@@ -1,8 +1,9 @@
+import { Lock } from "lucide-react";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { Leaderboard } from "@/shared/games/leaderboard";
 import { cn } from "@/shared/lib/cn";
 import { CoinIcon } from "./coin-icon";
-import { type Level, levels } from "./levels";
+import { goalOf, type Level, levels, readCompleted } from "./levels";
 import { Logo } from "./logo";
 import { PowerIcon } from "./power-icon";
 import { type PowerUp, powerUps } from "./powerups";
@@ -196,16 +197,33 @@ export function LevelsScreen({
     <div className={DIMMED}>
       <h2 className="text-sm">Niveles</h2>
       <div className="grid flex-1 content-start gap-3">
-        {levels.map((level, i) => (
-          <PixelButton
-            key={level.id}
-            aria-pressed={level === current}
-            onClick={() => onPlay(level)}
-            className={cn(level === current && "border-[#f8b800] text-[#f8b800]")}
-          >
-            {i + 1}. {level.name}
-          </PixelButton>
-        ))}
+        {levels.map((level, i) => {
+          const { requires } = level;
+          const done = requires ? readCompleted(localStorage, requires.level) : 0;
+          const locked = requires !== undefined && done < requires.times;
+          return (
+            <div key={level.id} className="grid gap-2">
+              <PixelButton
+                aria-pressed={level === current}
+                disabled={locked}
+                aria-describedby={locked ? `requisito-${level.id}` : undefined}
+                onClick={() => onPlay(level)}
+                className={cn("flex items-center justify-center gap-2", level === current && "border-[#f8b800] text-[#f8b800]")}
+              >
+                {locked && <Lock size={14} aria-label="Bloqueado" />}
+                {i + 1}. {level.name}
+              </PixelButton>
+              {locked && (
+                <p id={`requisito-${level.id}`} className="text-[10px] leading-5">
+                  Completa {requires.level.name} {requires.times} veces{" "}
+                  <span className="text-[#f8b800]">{done}/{requires.times}</span>
+                  <br />
+                  <span className="text-[8px] text-[#58f8d8]">Se completa al llegar a {goalOf(requires.level)} puntos</span>
+                </p>
+              )}
+            </div>
+          );
+        })}
         <p className="mt-2 text-[10px] leading-5">Más niveles próximamente</p>
       </div>
       <PixelButton className="shrink-0" onClick={onBack}>Volver</PixelButton>

@@ -10,7 +10,7 @@ import { draw } from "./draw";
 import { clearTowers, createWorld, DEFAULT_HITBOX, lift, revive, STEP, step } from "./engine";
 import { EXPLOSION_SECONDS } from "./explosion";
 import { InstallScreen } from "./install-screen";
-import { type Level, levels, readLevel, saveLevel } from "./levels";
+import { addCompleted, goalOf, isUnlocked, type Level, levels, readCompleted, readLevel, saveLevel } from "./levels";
 import { LevelsScreen, MenuScreen, PixelButton, RankingScreen, ShopScreen } from "./menu";
 import { PowerIcon } from "./power-icon";
 import { buyPowerUp, CLEAR_SECONDS, EMPTY_STOCK, type PowerUp, spendPowerUp } from "./powerups";
@@ -32,6 +32,16 @@ type Screen = (typeof SCREENS)[number];
 type Phase = Screen | "ready" | "playing" | "exploding" | "over";
 
 const isScreen = (phase: Phase): phase is Screen => SCREENS.some((screen) => screen === phase);
+
+/** Apunta el nivel como completado y devuelve lo que se le dice al jugador. */
+function completeLevel(level: Level) {
+  const next = levels.find(({ requires }) => requires?.level === level);
+  const wasLocked = next && !isUnlocked(localStorage, next);
+  addCompleted(localStorage, level);
+  if (!next?.requires || !wasLocked) return "¡Nivel completado!";
+  if (isUnlocked(localStorage, next)) return `¡${next.name} desbloqueada!`;
+  return `¡Nivel completado! ${readCompleted(localStorage, level)}/${next.requires.times}`;
+}
 
 export function Game() {
   const stageRef = useRef<HTMLDivElement>(null);
@@ -56,6 +66,8 @@ export function Game() {
   const [clearLeft, setClearLeft] = useState(0);
   const doubleRef = useRef(false);
   const [double, setDouble] = useState(false);
+  /** Aviso de nivel completado. */
+  const [notice, setNotice] = useState("");
   /** Nave de la partida actual. Al despegar se gasta, así que ya no coincide con la del garaje. */
   const shipRef = useRef(vehicles[0]);
   const [startShip, setStartShip] = useState(vehicles[0]);
@@ -82,6 +94,7 @@ export function Game() {
     setScore(0);
     setGameCoins(0);
     setClearLeft(0);
+    setNotice("");
   }, [prepareShip]);
 
   useEffect(() => {
@@ -98,6 +111,12 @@ export function Game() {
       soundRef.current = null;
     };
   }, [refreshGarage, resetGame]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const hide = setTimeout(() => setNotice(""), 4000);
+    return () => clearTimeout(hide);
+  }, [notice]);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -291,6 +310,8 @@ export function Game() {
           setGarage((garage) => ({ ...garage, coins }));
         }
         const { fleet } = levelRef.current;
+        const goal = goalOf(levelRef.current);
+        if (before < goal && world.score >= goal) setNotice(completeLevel(levelRef.current));
         if (shipFor(fleet, world.score, shipRef.current) !== shipFor(fleet, before, shipRef.current)) soundRef.current?.upgrade();
         else if (earned > 0) soundRef.current?.coin();
       }
@@ -389,6 +410,11 @@ export function Game() {
         </p>
         {!inMenu && clearLeft > 0 && (
           <p className="absolute top-20 left-1/2 w-max -translate-x-1/2 bg-black p-1.5 text-[10px] text-[#58f8d8]">Sin edificios {clearLeft}</p>
+        )}
+        {!inMenu && notice && (
+          <p role="status" className="absolute top-32 left-1/2 w-max max-w-[92%] -translate-x-1/2 border-4 border-[#f8b800] bg-black p-3 text-[10px] leading-5 text-[#f8b800]">
+            {notice}
+          </p>
         )}
         {(phase === "ready" || phase === "playing") && clearLeft === 0 && garage.stock.clear > 0 && (
           <PixelButton
