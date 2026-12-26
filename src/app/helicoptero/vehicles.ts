@@ -71,7 +71,7 @@ export const vehicles: Vehicle[] = [
   {
     id: "autogyro",
     name: "Autogyro",
-    from: 8,
+    from: 16,
     price: 8,
     center: { x: 19, y: 7 },
     rotor: { x: 0, y: -9 },
@@ -96,7 +96,7 @@ export const vehicles: Vehicle[] = [
   {
     id: "cessna",
     name: "Cessna",
-    from: 20,
+    from: 40,
     price: 19,
     center: { x: 18, y: 6 },
     propellers: [{ x: 11, y: 1 }],
@@ -120,7 +120,7 @@ export const vehicles: Vehicle[] = [
   {
     id: "jet",
     name: "Jet privado",
-    from: 35,
+    from: 70,
     price: 38,
     center: { x: 18, y: 6 },
     debris: [COLORS.white, COLORS.steel],
@@ -143,7 +143,7 @@ export const vehicles: Vehicle[] = [
   {
     id: "f22",
     name: "F-22",
-    from: 55,
+    from: 110,
     price: 75,
     center: { x: 18, y: 6 },
     flame: { x: -18, y: 0 },

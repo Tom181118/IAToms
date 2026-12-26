@@ -9,7 +9,7 @@ const names = {
 };
 
 test.each(levels)("$name: las naves salen en orden, cada una más rápida, y la primera es gratis", ({ id, fleet }) => {
-  const seen = Array.from({ length: 100 }, (_, score) => vehicleAt(fleet, score).name);
+  const seen = Array.from({ length: 150 }, (_, score) => vehicleAt(fleet, score).name);
   expect([...new Set(seen)]).toEqual(names[id]);
   const speeds = fleet.map((vehicle) => difficulty(vehicle.from).speed);
   expect(speeds).toEqual([...speeds].sort((a, b) => a - b));
@@ -23,4 +23,8 @@ test("los dibujos solo usan colores conocidos", () => {
 test("cada nave tiene su propio identificador", () => {
   const ids = levels.flatMap(({ fleet }) => fleet.map(({ id }) => id));
   expect(new Set(ids).size).toBe(ids.length);
+});
+
+test("puntos con los que se cambia de nave, iguales en todos los niveles", () => {
+  for (const { fleet } of levels) expect(fleet.map(({ from }) => from)).toEqual([0, 16, 40, 70, 110]);
 });
