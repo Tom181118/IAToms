@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { createWorld, glide, step } from "./engine";
-import { LANDING_SECONDS, landingPose } from "./landing";
+import { LANDING_SECONDS, landingPose, TAKEOFF_CURTAIN_SECONDS, takeoffPose } from "./landing";
 import { levels } from "./levels";
 import { SCREEN_WIDTH } from "./sky";
 
@@ -28,4 +28,16 @@ test("después de la meta la nave vuela sola y no puede chocar", () => {
   for (let i = 0; i < 300; i++) glide(world);
   expect(world.crashed).toBe(false);
   expect(world.y).toBeLessThan(260);
+});
+
+test.each(ships)("$name despega desde donde se paró y sale de la pantalla antes de que se cierre el telón", (ship) => {
+  expect(takeoffPose(ship, 0)).toEqual(landingPose(ship, LANDING_SECONDS));
+  let previous = takeoffPose(ship, 0);
+  for (let age = 0; age <= TAKEOFF_CURTAIN_SECONDS; age += 1 / 60) {
+    const pose = takeoffPose(ship, age);
+    expect(pose.x).toBeGreaterThanOrEqual(previous.x);
+    expect(pose.y).toBeLessThanOrEqual(previous.y);
+    previous = pose;
+  }
+  expect(previous.x - ship.center.x).toBeGreaterThan(SCREEN_WIDTH);
 });

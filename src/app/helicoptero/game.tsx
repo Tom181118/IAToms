@@ -13,7 +13,7 @@ import { draw } from "./draw";
 import { clearTowers, createWorld, DEFAULT_HITBOX, glide, lift, revive, STEP, step } from "./engine";
 import { EXPLOSION_SECONDS } from "./explosion";
 import { InstallScreen } from "./install-screen";
-import { CURTAIN_SECONDS, drawCurtain, drawLanding, LANDING_SECONDS } from "./landing";
+import { CURTAIN_SECONDS, drawCurtain, drawLanding, drawTakeoff, LANDING_SECONDS, TAKEOFF_CURTAIN_SECONDS, TAKEOFF_SECONDS } from "./landing";
 import { addCompleted, goalOf, isUnlocked, type Level, levels, readCompleted, readLevel, saveLevel } from "./levels";
 import { LevelsScreen, MenuScreen, PixelButton, RankingScreen, ShopScreen } from "./menu";
 import { AdminScreen, NameScreen } from "./player-screens";
@@ -35,7 +35,7 @@ const INVITED_KEY = "helicoptero:invited";
 
 const SCREENS = ["menu", "shop", "levels", "ranking", "install", "name", "admin"] as const;
 type Screen = (typeof SCREENS)[number];
-type Phase = Screen | "ready" | "playing" | "exploding" | "over" | "landing" | "landed";
+type Phase = Screen | "ready" | "playing" | "exploding" | "over" | "landing" | "landed" | "takeoff";
 /** Final de partida al que se puede volver desde otra pantalla. */
 type Ending = "over" | "landed";
 
@@ -78,6 +78,7 @@ export function Game() {
   /** Lo que se le dice al jugador al completar el nivel. */
   const [progress, setProgress] = useState("");
   const landingAt = useRef(0);
+  const takeoffAt = useRef(0);
   /** Nave de la partida actual. Al despegar se gasta, así que ya no coincide con la del garaje. */
   const shipRef = useRef(vehicles[0]);
   const [startShip, setStartShip] = useState(vehicles[0]);
@@ -295,23 +296,28 @@ export function Game() {
 
   function continueWithLife() {
     if (phaseRef.current !== "over" || !spendPowerUp(localStorage, "life")) return;
-    keepFlying();
-    refreshGarage();
-  }
-
-  /** La misma partida, desde los puntos que llevaba. */
-  function keepFlying() {
     revive(worldRef.current);
     phaseRef.current = "ready";
     setPhase("ready");
     wakeSound().upgrade();
+    refreshGarage();
+  }
+
+  /** Sigue la misma partida con sus puntos, ya sin meta: hasta chocar. */
+  function takeOff() {
+    if (phaseRef.current !== "landed") return;
+    revive(worldRef.current);
+    takeoffAt.current = performance.now();
+    phaseRef.current = "takeoff";
+    setPhase("takeoff");
+    wakeSound().takeoff();
   }
 
   const press = useCallback(() => {
     if (isScreen(phaseRef.current)) return;
     const sound = wakeSound();
-    // Los toques durante la explosión o el aterrizaje se ignoran para no reiniciar sin querer.
-    if (phaseRef.current === "exploding" || phaseRef.current === "landing" || phaseRef.current === "landed") return;
+    // Los toques durante las animaciones se ignoran para no reiniciar sin querer.
+    if (["exploding", "landing", "landed", "takeoff"].includes(phaseRef.current)) return;
     if (phaseRef.current === "over") {
       resetGame();
     }
@@ -405,15 +411,24 @@ export function Game() {
         setPhase("landed");
         finish(world.score);
       }
+      const takeoffAge = (now - takeoffAt.current) / 1000;
+      if (phaseRef.current === "takeoff" && takeoffAge >= TAKEOFF_SECONDS) {
+        phaseRef.current = "ready";
+        setPhase("ready");
+      }
 
       const { top, bottom } = marginRef.current;
+      const takeoff = phaseRef.current === "takeoff";
       const landing = phaseRef.current === "landing" || phaseRef.current === "landed";
       if (phaseRef.current === "shop") drawHangar(ctx!, top + bottom, shipRef.current, now / 1000);
       else if (isScreen(phaseRef.current)) drawAirport(ctx!, top, levelRef.current, shipRef.current, now / 1000);
       else if (landing && landingAge >= CURTAIN_SECONDS) {
         drawLanding(ctx!, top, levelRef.current, shipFor(levelRef.current.fleet, world.score, shipRef.current), now / 1000, landingAge);
+      } else if (takeoff && takeoffAge < TAKEOFF_CURTAIN_SECONDS) {
+        drawTakeoff(ctx!, top, levelRef.current, shipFor(levelRef.current.fleet, world.score, shipRef.current), now / 1000, takeoffAge);
       } else draw(ctx!, top, world, levelRef.current, shipRef.current, now / 1000, crashAge, calm);
-      if (landing) drawCurtain(ctx!, top, canvas!.height, landingAge);
+      if (landing) drawCurtain(ctx!, top, canvas!.height, landingAge, CURTAIN_SECONDS);
+      if (takeoff) drawCurtain(ctx!, top, canvas!.height, takeoffAge, TAKEOFF_CURTAIN_SECONDS);
       frame = requestAnimationFrame(loop);
     }
     frame = requestAnimationFrame(loop);
@@ -533,7 +548,7 @@ export function Game() {
             <p className="text-xs leading-5 text-[#f8b800]">¡{level.name} completada!</p>
             {progress && <p className="text-[10px] leading-4">{progress}</p>}
             {recordStatus}
-            <PixelButton onClick={keepFlying}>Seguir volando</PixelButton>
+            <PixelButton onClick={takeOff}>Volver a despegar</PixelButton>
             <div className="grid grid-cols-2 gap-1.5">
               {rankingButton("landed", "px-1 text-[8px] leading-4")}
               <PixelButton className="px-1 text-[10px]" onClick={() => goTo("menu")}>Menú</PixelButton>

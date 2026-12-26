@@ -29,6 +29,20 @@ export function landingPose(ship: Vehicle, age: number) {
   return { x: Math.round(TOUCH_X + (PARK_X - TOUCH_X) * roll), y: floor, tilt: 0 as const };
 }
 
+/** Volver a despegar: acelera por la pista, levanta el vuelo y el telón devuelve al nivel. */
+export const TAKEOFF_CURTAIN_SECONDS = 2.2;
+export const TAKEOFF_SECONDS = TAKEOFF_CURTAIN_SECONDS + CURTAIN_MOVE;
+const LIFTOFF = 0.8;
+
+export function takeoffPose(ship: Vehicle, age: number) {
+  const climb = Math.max(0, age - LIFTOFF);
+  return {
+    x: Math.round(PARK_X + 26 * age ** 2),
+    y: Math.round(parkedOn(ship) - 90 * climb ** 1.4),
+    tilt: climb > 0 ? (-1 as const) : (0 as const),
+  };
+}
+
 /** Humo de las ruedas al tocar la pista. */
 function drawSmoke(ctx: CanvasRenderingContext2D, ship: Vehicle, age: number) {
   const time = age - TOUCHDOWN;
@@ -41,9 +55,9 @@ function drawSmoke(ctx: CanvasRenderingContext2D, ship: Vehicle, age: number) {
   }
 }
 
-/** Telón negro que se cierra sobre el nivel y se abre en el aeropuerto. */
-export function drawCurtain(ctx: CanvasRenderingContext2D, top: number, rows: number, age: number) {
-  const closed = 1 - Math.min(1, Math.abs(age - CURTAIN_SECONDS) / CURTAIN_MOVE);
+/** Telón negro para cambiar entre el nivel y el aeropuerto. Está cerrado del todo en `closedAt`. */
+export function drawCurtain(ctx: CanvasRenderingContext2D, top: number, rows: number, age: number, closedAt: number) {
+  const closed = 1 - Math.min(1, Math.abs(age - closedAt) / CURTAIN_MOVE);
   if (closed <= 0) return;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = COLORS.black;
@@ -57,4 +71,8 @@ export function drawCurtain(ctx: CanvasRenderingContext2D, top: number, rows: nu
 export function drawLanding(ctx: CanvasRenderingContext2D, top: number, level: Level, ship: Vehicle, time: number, age: number) {
   drawAirport(ctx, top, level, ship, time, landingPose(ship, age));
   drawSmoke(ctx, ship, age);
+}
+
+export function drawTakeoff(ctx: CanvasRenderingContext2D, top: number, level: Level, ship: Vehicle, time: number, age: number) {
+  drawAirport(ctx, top, level, ship, time, takeoffPose(ship, age));
 }
