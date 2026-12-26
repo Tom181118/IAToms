@@ -64,11 +64,16 @@ export function createSynth(ctx: BaseAudioContext) {
       }
       if (song.arpeggio === "buzzy") tone(out, "buzzy", notes.arpeggio, notes.arpeggio, time, 0.08, 0.12);
       else {
-        tone(out, "triangle", notes.arpeggio, notes.arpeggio, time, 0.14, 0.13);
+        tone(out, "triangle", notes.arpeggio, notes.arpeggio, time, 0.14, 0.1);
         // El golpe de la baqueta en la madera: dos octavas más arriba y muy corto.
         tone(out, "triangle", notes.arpeggio * 4, notes.arpeggio * 4, time, 0.03, 0.06);
       }
-      if (notes.tom) tone(out, "triangle", notes.tom * 1.5, notes.tom, time, 0.16, 0.32);
+      if (notes.tom) {
+        const { hz, soft } = notes.tom;
+        tone(out, "triangle", hz * 1.7, hz, time, soft ? 0.1 : 0.22, soft ? 0.19 : 0.42);
+        // El golpe de la mano en el cuero.
+        if (!soft) noise(out, crunch, time, 0.03, 0.12);
+      }
       if (notes.bird) for (const delay of [0, 0.09, 0.18]) tone(out, "square", 1900, 2700, time + delay, 0.07, 0.035);
       if (notes.bass) tone(out, "triangle", notes.bass, notes.bass, time, 0.13, 0.42);
       if (notes.kick) tone(out, "triangle", 170, 45, time, 0.1, 0.5);

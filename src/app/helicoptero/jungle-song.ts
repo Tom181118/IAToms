@@ -6,10 +6,11 @@ export const jungleSong: Song = {
   lead: "flute",
   arpeggio: "marimba",
   bass: "x--x--x-x--x--x-",
-  kick: "x----x---x------",
+  kick: "----------------",
   snare: "----------------",
   hat: "xxxxxxxxxxxxxxxx",
-  toms: "--L-M--H--L-MMH-",
+  // Cada cuatro compases, un redoble.
+  toms: ["B-hmL-hMB-hmLMhm", "B-hmL-hMBmLhMMHH", "B-hmL-hMB-hmLMhm", "BBh-LLh-MMLLHMLB"],
   bars: [
     { root: "A2", chord: ["A4", "C5", "E5"], lead: "A5 - - C6 - - A5 - G5 - E5 - G5 - - -" },
     { root: "A2", chord: ["A4", "C5", "E5"], lead: "A5 - - C6 - - D6 - C6 - A5 - - - - -", bird: true },
