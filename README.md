@@ -30,7 +30,7 @@ npm run build
 
 1. Crea `src/app/<slug>/page.tsx`. La URL será `/<slug>`.
 2. Añádela a `src/shared/apps.ts` para que salga en la portada.
-3. Si es un juego con ranking, añádelo a `src/shared/games/config.ts` y usa `<Leaderboard game="<slug>" score={...} />`.
+3. Si es un juego con ranking, añádelo a `src/shared/games/config.ts` y usa `<Leaderboard game="<slug>" score={...} />`. Para que cada nombre sea de una sola persona, añádelo también a `namedGames` (`src/shared/games/names.ts`) y usa `src/shared/games/player.ts`.
 
 Lo que solo use una app va en su carpeta; lo que usen varias, en `src/shared`.
 

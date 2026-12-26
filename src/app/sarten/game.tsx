@@ -18,9 +18,9 @@ import { endlessTempo, LAST_LEVEL, levelConfig, newsFor, readUnlocked, unlockAft
 import { drawLoft, loft, prepareLoft } from "./loft";
 import { refundCookware } from "./refund";
 import { powers, buyPower, EMPTY_STOCK, type Power, readSeasoned, readStock, saveSeasoned, SEASONED_EGGS, spendPower } from "./powers";
-import { NAME_LENGTH, type NameProblem, readName, registerName, sendRecord, suggestedName } from "./player";
+import { NAME_LENGTH, type NameProblem, readName, registerName, saveKey, sendRecord, suggestedName } from "@/shared/games/player";
 import { PowerIcon, Shop } from "./shop";
-import { isAdminName, reportVisit, saveKey } from "./stats";
+import { isAdminName, reportVisit } from "./stats";
 import { StatsScreen } from "./stats-screen";
 import { Splash } from "./splash";
 import { createSound, type Sound } from "./sound";

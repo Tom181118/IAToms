@@ -1,9 +1,12 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { Volume2, VolumeX } from "lucide-react";
 import { Press_Start_2P } from "next/font/google";
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
+import { readName, sendRecord } from "@/shared/games/player";
 import { type InstallPrompt, isInstalled, type Platform, platformOf } from "@/shared/install";
+import { isAdminMode, setAdminMode } from "./admin";
 import { CoinIcon } from "./coin-icon";
 import { addCoins, coinsFor } from "./coins";
 import { draw } from "./draw";
@@ -12,8 +15,10 @@ import { EXPLOSION_SECONDS } from "./explosion";
 import { InstallScreen } from "./install-screen";
 import { addCompleted, goalOf, isUnlocked, type Level, levels, readCompleted, readLevel, saveLevel } from "./levels";
 import { LevelsScreen, MenuScreen, PixelButton, RankingScreen, ShopScreen } from "./menu";
+import { AdminScreen, NameScreen } from "./player-screens";
 import { PowerIcon } from "./power-icon";
 import { buyPowerUp, CLEAR_SECONDS, EMPTY_STOCK, type PowerUp, spendPowerUp } from "./powerups";
+import { readBest, saveBest } from "./record";
 import { drawAirport, drawHangar } from "./scenes";
 import { type Garage, readGarage, spendShip, takeShip } from "./shop";
 import { marginsFor, MAX_BOTTOM, MAX_TOP, SCREEN_HEIGHT, SCREEN_WIDTH } from "./sky";
@@ -27,7 +32,7 @@ const MUTED_KEY = "helicoptero:muted";
 
 const INVITED_KEY = "helicoptero:invited";
 
-const SCREENS = ["menu", "shop", "levels", "ranking", "install"] as const;
+const SCREENS = ["menu", "shop", "levels", "ranking", "install", "name", "admin"] as const;
 type Screen = (typeof SCREENS)[number];
 type Phase = Screen | "ready" | "playing" | "exploding" | "over";
 
@@ -35,6 +40,7 @@ const isScreen = (phase: Phase): phase is Screen => SCREENS.some((screen) => scr
 
 /** Apunta el nivel como completado y devuelve lo que se le dice al jugador. */
 function completeLevel(level: Level) {
+  if (isAdminMode(localStorage)) return "¡Nivel completado!";
   const next = levels.find(({ requires }) => requires?.level === level);
   const wasLocked = next && !isUnlocked(localStorage, next);
   addCompleted(localStorage, level);
@@ -74,12 +80,38 @@ export function Game() {
 
   /** Pantalla a la que vuelve el ranking. */
   const [rankingFrom, setRankingFrom] = useState<"menu" | "over">("menu");
+  const [nameFrom, setNameFrom] = useState<"ranking" | "over">("ranking");
+  const [name, setName] = useState("");
+  const [admin, setAdmin] = useState(false);
+  const [best, setBest] = useState(0);
+  const [record, setRecord] = useState<"sending" | "sent" | "unsent">("sending");
+  const queryClient = useQueryClient();
   const [platform, setPlatform] = useState<Platform>("other");
   const [canInstall, setCanInstall] = useState(false);
   const [canFullscreen, setCanFullscreen] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(null);
 
   const refreshGarage = useCallback(() => setGarage(readGarage(localStorage, levelRef.current)), []);
+
+  /** Sube los récords que falten por llegar al ranking. */
+  const sendBests = useCallback(async () => {
+    setRecord("sending");
+    const sent = await Promise.all(
+      levels.map((level) => {
+        const score = readBest(localStorage, level);
+        return score === 0 || sendRecord(localStorage, level.ranking, score);
+      }),
+    );
+    setRecord(sent.every(Boolean) ? "sent" : "unsent");
+    void queryClient.invalidateQueries({ queryKey: ["scores"] });
+  }, [queryClient]);
+
+  /** Al terminar la partida. En modo administrador no cuenta. */
+  const finish = useCallback((score: number) => {
+    if (isAdminMode(localStorage)) return;
+    setBest(saveBest(localStorage, levelRef.current, score));
+    if (readName(localStorage)) void sendBests();
+  }, [sendBests]);
 
   const prepareShip = useCallback(() => {
     shipRef.current = readGarage(localStorage, levelRef.current).selected;
@@ -101,6 +133,10 @@ export function Game() {
     setMuted(localStorage.getItem(MUTED_KEY) === "1");
     levelRef.current = readLevel(localStorage);
     setLevel(levelRef.current);
+    setAdmin(isAdminMode(localStorage));
+    setName(readName(localStorage));
+    // Lo que quedó sin enviar la última vez, o con el nombre anterior.
+    if (readName(localStorage)) void sendBests();
     refreshGarage();
     resetGame();
     const onVisibility = () => (document.hidden ? soundRef.current?.pause() : soundRef.current?.unlock());
@@ -110,7 +146,7 @@ export function Game() {
       soundRef.current?.close();
       soundRef.current = null;
     };
-  }, [refreshGarage, resetGame]);
+  }, [refreshGarage, resetGame, sendBests]);
 
   useEffect(() => {
     if (!notice) return;
@@ -198,16 +234,35 @@ export function Game() {
     setPhase(next);
   }
 
-  /** No reinicia la partida: desde el choque aún se puede volver y usar una vida. */
-  function showRanking(from: "menu" | "over") {
-    setRankingFrom(from);
-    phaseRef.current = "ranking";
-    setPhase("ranking");
+  /** Cambia de pantalla sin reiniciar la partida: desde el choque aún se puede volver y usar una vida. */
+  function show(next: Screen | "over") {
+    phaseRef.current = next;
+    setPhase(next);
   }
 
-  function closeRanking() {
-    phaseRef.current = rankingFrom;
-    setPhase(rankingFrom);
+  function showRanking(from: "menu" | "over") {
+    setRankingFrom(from);
+    show("ranking");
+  }
+
+  function askName(from: "ranking" | "over") {
+    setNameFrom(from);
+    show("name");
+  }
+
+  function saveName(saved: string) {
+    setName(saved);
+    void sendBests();
+    show(nameFrom);
+  }
+
+  function changeAdmin(on: boolean) {
+    setAdminMode(localStorage, on);
+    setAdmin(on);
+    levelRef.current = readLevel(localStorage);
+    setLevel(levelRef.current);
+    refreshGarage();
+    goTo("levels");
   }
 
   function playLevel(next: Level) {
@@ -329,6 +384,7 @@ export function Game() {
       if (phaseRef.current === "exploding" && crashAge >= EXPLOSION_SECONDS) {
         phaseRef.current = "over";
         setPhase("over");
+        finish(world.score);
       }
 
       const { top, bottom } = marginRef.current;
@@ -339,7 +395,7 @@ export function Game() {
     }
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [finish]);
 
   const inMenu = isScreen(phase);
 
@@ -391,10 +447,13 @@ export function Game() {
           <InstallScreen platform={platform} onInstall={installPrompt ? install : undefined} onDone={() => goTo("menu")} />
         )}
         {phase === "ranking" && (
-          <RankingScreen score={rankingFrom === "over" && score > 0 ? score : null} onBack={closeRanking} />
+          <RankingScreen level={level} name={name} onName={() => askName("ranking")} onBack={() => show(rankingFrom)} />
         )}
+        {phase === "name" && <NameScreen onSaved={saveName} onBack={() => show(nameFrom)} />}
+        {phase === "admin" && <AdminScreen admin={admin} onChange={changeAdmin} onBack={() => goTo("levels")} />}
         {phase === "shop" && (
           <ShopScreen
+            admin={admin}
             garage={garage}
             level={level}
             onChooseShip={chooseShip}
@@ -402,7 +461,7 @@ export function Game() {
             onBack={() => goTo("menu")}
           />
         )}
-        {phase === "levels" && <LevelsScreen current={level} onPlay={playLevel} onBack={() => goTo("menu")} />}
+        {phase === "levels" && <LevelsScreen admin={admin} current={level} onPlay={playLevel} onAdmin={() => goTo("admin")} onBack={() => goTo("menu")} />}
         <p className="absolute top-4 left-2 flex items-center gap-1 bg-black p-1.5 text-xs" aria-label={`${garage.coins} monedas`}>
           <CoinIcon />
           {garage.coins}
@@ -439,13 +498,27 @@ export function Game() {
               <p className="flex items-center justify-center gap-2 text-xs text-[#f8b800]">
                 <CoinIcon />+{gameCoins} {gameCoins === 1 ? "moneda" : "monedas"}
               </p>
+              {admin ? (
+                <p className="text-[8px] leading-4 text-[#58f8d8]">Modo administrador: no cuenta para el ranking</p>
+              ) : (
+                best > 0 && (
+                  <p role="status" className="text-[8px] leading-4 text-[#58f8d8] [overflow-wrap:anywhere]">
+                    Récord: {best}
+                    {name && <><br />{record === "sent" ? `En el ranking como ${name}` : record === "sending" ? "Guardando…" : "Sin conexión: se guardará más tarde"}</>}
+                  </p>
+                )
+              )}
               <p className="text-[10px] leading-5">Toca para volver a jugar</p>
               {garage.stock.life > 0 && (
                 <PixelButton onClick={continueWithLife} className="flex items-center justify-center gap-2">
                   <PowerIcon id="life" className="size-4" /> Usar vida ({garage.stock.life})
                 </PixelButton>
               )}
-              <PixelButton onClick={() => showRanking("over")}>{score > 0 ? "Guardar puntaje" : "Ranking"}</PixelButton>
+              {!name && !admin && best > 0 ? (
+                <PixelButton onClick={() => askName("over")}>Guardar récord</PixelButton>
+              ) : (
+                <PixelButton onClick={() => showRanking("over")}>Ranking</PixelButton>
+              )}
               <PixelButton onClick={() => goTo("menu")}>Menú</PixelButton>
             </div>
           </div>

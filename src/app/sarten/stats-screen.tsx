@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useState } from "react";
-import { fetchStats, lastDays, readKey, saveKey } from "./stats";
+import { readKey, saveKey } from "@/shared/games/player";
+import { fetchStats, lastDays } from "./stats";
 import type { Lang, Texts } from "./texts";
 
 const FIELD =

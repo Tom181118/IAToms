@@ -1,3 +1,5 @@
+import type { GameId } from "@/shared/games/config";
+import { isAdminMode } from "./admin";
 import { jungleFleet } from "./jungle-fleet";
 import { CITY_KINDS, JUNGLE_KINDS, type Kind } from "./shapes";
 import { type Vehicle, vehicles } from "./vehicles";
@@ -5,6 +7,8 @@ import { type Vehicle, vehicles } from "./vehicles";
 export type Level = {
   id: "ciudad" | "selva";
   name: string;
+  /** Cada nivel tiene su ranking. */
+  ranking: GameId;
   /** Naves, de la primera a la última. La primera es gratis. */
   fleet: Vehicle[];
   /** Obstáculos que salen. */
@@ -13,11 +17,11 @@ export type Level = {
   requires?: { level: Level; times: number };
 };
 
-const city: Level = { id: "ciudad", name: "Ciudad", fleet: vehicles, kinds: CITY_KINDS };
+const city: Level = { id: "ciudad", name: "Ciudad", ranking: "helicoptero", fleet: vehicles, kinds: CITY_KINDS };
 
 export const levels: Level[] = [
   city,
-  { id: "selva", name: "Selva", fleet: jungleFleet, kinds: JUNGLE_KINDS, requires: { level: city, times: 2 } },
+  { id: "selva", name: "Selva", ranking: "helicoptero-selva", fleet: jungleFleet, kinds: JUNGLE_KINDS, requires: { level: city, times: 2 } },
 ];
 
 const LEVEL_KEY = "helicoptero:level";
@@ -38,7 +42,7 @@ export function addCompleted(storage: Storage, level: Level) {
 }
 
 export const isUnlocked = (storage: Storage, { requires }: Level) =>
-  !requires || readCompleted(storage, requires.level) >= requires.times;
+  !requires || isAdminMode(storage) || readCompleted(storage, requires.level) >= requires.times;
 
 /** Último nivel jugado, si sigue disponible. */
 export const readLevel = (storage: Storage) =>

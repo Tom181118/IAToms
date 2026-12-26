@@ -3,6 +3,7 @@ import { z } from "zod";
 /** Juegos con ranking. `maxScore` rechaza puntajes imposibles. */
 export const games = {
   helicoptero: { maxScore: 2000 },
+  "helicoptero-selva": { maxScore: 2000 },
   sarten: { maxScore: 5000 },
   "sarten-infinito": { maxScore: 100_000 },
   /** No es un juego: sirve para comprobar en producción que se guarda, sin tocar los rankings reales. */

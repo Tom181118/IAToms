@@ -3,7 +3,7 @@ import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { Leaderboard } from "@/shared/games/leaderboard";
 import { cn } from "@/shared/lib/cn";
 import { CoinIcon } from "./coin-icon";
-import { goalOf, type Level, levels, readCompleted } from "./levels";
+import { goalOf, isUnlocked, type Level, levels, readCompleted } from "./levels";
 import { Logo } from "./logo";
 import { PowerIcon } from "./power-icon";
 import { type PowerUp, powerUps } from "./powerups";
@@ -56,18 +56,39 @@ export function MenuScreen({
 }
 
 /** Oscurece también las franjas de la muesca y del borde de abajo. */
-const DIMMED = "absolute inset-0 isolate flex flex-col gap-3 px-4 pt-16 pb-2 before:absolute before:-inset-24 before:-z-10 before:bg-black/75";
+export const DIMMED = "absolute inset-0 isolate flex flex-col gap-3 px-4 pt-16 pb-2 before:absolute before:-inset-24 before:-z-10 before:bg-black/75";
 
-export function RankingScreen({ score, onBack }: { score: number | null; onBack: () => void }) {
+export function RankingScreen({ level, name, onName, onBack }: { level: Level; name: string; onName: () => void; onBack: () => void }) {
+  const [shown, setShown] = useState(level);
   return (
     <div className={DIMMED}>
+      <div className="grid shrink-0 grid-cols-2 gap-1.5">
+        {levels.map((other) => (
+          <PixelButton
+            key={other.id}
+            aria-pressed={other === shown}
+            onClick={() => setShown(other)}
+            className={cn("border-2 px-0 text-[10px]", other === shown && "border-[#f8b800] text-[#f8b800]")}
+          >
+            {other.name}
+          </PixelButton>
+        ))}
+      </div>
       <div
         onPointerDown={(event) => event.stopPropagation()}
-        className="min-h-0 flex-1 touch-pan-y overflow-y-auto text-left text-[10px] leading-5 [--color-accent:#f8b800] [--color-bg:#000] [--color-line:#fff] [--color-muted:#bcbcbc] [--color-panel:#000] [&_*]:rounded-none [&_h2]:text-center [&_h2]:text-sm [&_input]:min-w-0 [&_input]:text-base"
+        className="min-h-0 flex-1 touch-pan-y overflow-y-auto text-left text-[10px] leading-5 [--color-accent:#f8b800] [--color-bg:#000] [--color-line:#fff] [--color-muted:#bcbcbc] [--color-panel:#000] [&_[aria-current]]:[text-shadow:none] [&_*]:rounded-none [&_h2]:text-center [&_h2]:text-sm"
       >
-        <Leaderboard game="helicoptero" score={score} />
+        <Leaderboard key={shown.id} game={shown.ranking} score={null} me={name} />
       </div>
-      <PixelButton className="shrink-0" onClick={onBack}>Volver</PixelButton>
+      {name && (
+        <p className="shrink-0 text-[10px] leading-5 [overflow-wrap:anywhere]">
+          Juegas como <span className="text-[#f8b800]">{name}</span>
+        </p>
+      )}
+      <div className="grid shrink-0 grid-cols-2 gap-1.5">
+        <PixelButton className="px-1 text-[10px]" onClick={onName}>{name ? "Cambiar" : "Mi nombre"}</PixelButton>
+        <PixelButton className="px-1 text-[10px]" onClick={onBack}>Volver</PixelButton>
+      </div>
     </div>
   );
 }
@@ -97,12 +118,15 @@ function Price({ coins }: { coins: number }) {
 const ROW = "flex w-full items-center gap-2 border-2 px-1 text-left";
 
 export function ShopScreen({
+  admin,
   garage,
   level,
   onChooseShip,
   onBuyPowerUp,
   onBack,
 }: {
+  /** En modo administrador los power ups no se acaban: no hay nada que comprar. */
+  admin: boolean;
   garage: Garage;
   level: Level;
   onChooseShip: (ship: Vehicle) => void;
@@ -160,7 +184,7 @@ export function ShopScreen({
           powerUps.map((powerUp) => (
             <li key={powerUp.id}>
               <PixelButton
-                disabled={garage.coins < powerUp.price}
+                disabled={admin || garage.coins < powerUp.price}
                 onClick={() => onBuyPowerUp(powerUp)}
                 className={cn(ROW, "py-2 pl-2")}
               >
@@ -185,12 +209,16 @@ export function ShopScreen({
 }
 
 export function LevelsScreen({
+  admin,
   current,
   onPlay,
+  onAdmin,
   onBack,
 }: {
+  admin: boolean;
   current: Level;
   onPlay: (level: Level) => void;
+  onAdmin: () => void;
   onBack: () => void;
 }) {
   return (
@@ -200,7 +228,7 @@ export function LevelsScreen({
         {levels.map((level, i) => {
           const { requires } = level;
           const done = requires ? readCompleted(localStorage, requires.level) : 0;
-          const locked = requires !== undefined && done < requires.times;
+          const locked = requires !== undefined && !isUnlocked(localStorage, level);
           return (
             <div key={level.id} className="grid gap-2">
               <PixelButton
@@ -226,6 +254,9 @@ export function LevelsScreen({
         })}
         <p className="mt-2 text-[10px] leading-5">Más niveles próximamente</p>
       </div>
+      <PixelButton className={cn("shrink-0 border-2 text-[8px]", admin && "border-[#58f8d8] text-[#58f8d8]")} onClick={onAdmin}>
+        {admin ? "Todo desbloqueado" : "Administrador"}
+      </PixelButton>
       <PixelButton className="shrink-0" onClick={onBack}>Volver</PixelButton>
     </div>
   );

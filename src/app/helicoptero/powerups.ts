@@ -1,3 +1,4 @@
+import { isAdminMode } from "./admin";
 import { addCoins, readCoins } from "./coins";
 
 export const CLEAR_SECONDS = 20;
@@ -17,6 +18,9 @@ export const powerUps: PowerUp[] = [
 
 export const EMPTY_STOCK: Stock = { life: 0, clear: 0, double: 0 };
 
+/** Lo que se muestra en modo administrador, donde no se gastan. */
+const UNLIMITED: Stock = { life: 99, clear: 99, double: 99 };
+
 const keyOf = (id: PowerUpId) => `helicoptero:power:${id}`;
 
 function readUses(storage: Storage, id: PowerUpId) {
@@ -24,15 +28,14 @@ function readUses(storage: Storage, id: PowerUpId) {
   return Number.isSafeInteger(uses) && uses > 0 ? uses : 0;
 }
 
-export const readStock = (storage: Storage): Stock => ({
-  life: readUses(storage, "life"),
-  clear: readUses(storage, "clear"),
-  double: readUses(storage, "double"),
-});
+export const readStock = (storage: Storage): Stock =>
+  isAdminMode(storage)
+    ? UNLIMITED
+    : { life: readUses(storage, "life"), clear: readUses(storage, "clear"), double: readUses(storage, "double") };
 
 /** Devuelve si alcanzaban las monedas. */
 export function buyPowerUp(storage: Storage, { id, price, uses }: PowerUp) {
-  if (readCoins(storage) < price) return false;
+  if (isAdminMode(storage) || readCoins(storage) < price) return false;
   storage.setItem(keyOf(id), String(readUses(storage, id) + uses));
   addCoins(storage, -price);
   return true;
@@ -40,6 +43,7 @@ export function buyPowerUp(storage: Storage, { id, price, uses }: PowerUp) {
 
 /** Gasta un uso. Devuelve si quedaba alguno. */
 export function spendPowerUp(storage: Storage, id: PowerUpId) {
+  if (isAdminMode(storage)) return true;
   const uses = readUses(storage, id);
   if (uses === 0) return false;
   storage.setItem(keyOf(id), String(uses - 1));

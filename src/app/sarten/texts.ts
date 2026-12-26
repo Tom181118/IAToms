@@ -1,5 +1,5 @@
 import type { Cookware } from "./cookware";
-import type { NameProblem } from "./player";
+import type { NameProblem } from "@/shared/games/player";
 import type { Recipe } from "./eggs";
 import type { Verdict } from "./engine";
 import type { News } from "./levels";

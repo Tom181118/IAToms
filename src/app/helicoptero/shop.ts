@@ -1,3 +1,4 @@
+import { isAdminMode } from "./admin";
 import { addCoins, readCoins } from "./coins";
 import type { Level } from "./levels";
 import { readStock, type Stock } from "./powerups";
@@ -14,7 +15,8 @@ const readIds = (storage: Storage) => (storage.getItem(OWNED_KEY) ?? "").split("
 /** Lo que el jugador tiene guardado en este navegador para un nivel. Las naves gratis siempre están incluidas. */
 export function readGarage(storage: Storage, level: Level): Garage {
   const ids = readIds(storage);
-  const owned = level.fleet.filter((ship) => ship.price === 0 || ids.includes(ship.id));
+  const all = isAdminMode(storage);
+  const owned = level.fleet.filter((ship) => all || ship.price === 0 || ids.includes(ship.id));
   const selectedId = storage.getItem(selectedKey(level));
   return {
     coins: readCoins(storage),
@@ -39,6 +41,7 @@ export function takeShip(storage: Storage, level: Level, ship: Vehicle): "bought
 
 /** Gasta la nave elegida al despegar: las de pago duran una partida. */
 export function spendShip(storage: Storage, level: Level) {
+  if (isAdminMode(storage)) return;
   const { selected } = readGarage(storage, level);
   storage.setItem(OWNED_KEY, readIds(storage).filter((id) => id !== selected.id).join(","));
 }

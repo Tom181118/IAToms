@@ -35,10 +35,12 @@ test("el día es el de quien juega", () => {
   expect(dayIn(null, now)).toBe("2026-12-26");
 });
 
-test("solo entra quien trae la clave", () => {
+test("solo entra quien trae una de las claves", () => {
   const hash = createHash("sha256").update("secreta").digest("hex");
-  const ask = (authorization?: string) => isAdmin(new Request("http://test", { headers: authorization ? { authorization } : {} }), hash);
+  const otherHash = createHash("sha256").update("segunda").digest("hex");
+  const ask = (authorization?: string) => isAdmin(new Request("http://test", { headers: authorization ? { authorization } : {} }), [hash, otherHash]);
   expect(ask("Bearer secreta")).toBe(true);
+  expect(ask("Bearer segunda")).toBe(true);
   expect(ask("Bearer otra")).toBe(false);
   expect(ask("secreta")).toBe(false);
   expect(ask()).toBe(false);

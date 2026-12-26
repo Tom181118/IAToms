@@ -1,8 +1,10 @@
-import type { GameId } from "@/shared/games/config";
-import type { NameResponse } from "@/shared/games/names";
-import { readKey } from "./stats";
+import type { GameId } from "./config";
+import type { NameResponse } from "./names";
 
-/** Nombre con el que se guardan los récords de este dispositivo, y lo que ya llegó al ranking. */
+/**
+ * Nombre con el que se guardan los récords de este dispositivo, y lo que ya llegó al ranking.
+ * Es el mismo en todos los juegos. Las claves empiezan por "sarten:" porque nació ahí: cambiarlas borraría los nombres ya puestos.
+ */
 export const NAME_LENGTH = 20;
 /** Cambiar esta clave hace que el juego vuelva a pedir el nombre a todo el mundo. */
 const NAME_KEY = "sarten:nombre-3";
@@ -10,6 +12,12 @@ const OLD_NAME_KEYS = ["sarten:nombre-2", "sarten:nombre"];
 const TOKEN_KEY = "sarten:dispositivo";
 const sentKey = (game: GameId) => `sarten:enviado:${game}`;
 type Store = Pick<Storage, "getItem" | "setItem">;
+
+const ADMIN_KEY = "sarten:clave-admin";
+export const readKey = (store: Pick<Store, "getItem">) => store.getItem(ADMIN_KEY) ?? "";
+export const saveKey = (store: Store, key: string) => store.setItem(ADMIN_KEY, key.trim());
+/** Una cabecera no admite cualquier letra, y las claves solo tienen letras simples. */
+export const isKeyLike = (key: string) => /^[\x21-\x7e]+$/.test(key);
 
 const tidy = (name: string) => name.trim().replace(/\s+/g, " ").slice(0, NAME_LENGTH).trim();
 
@@ -45,7 +53,7 @@ export async function registerName(store: Store, typed: string, send = postName)
 async function postName(body: { name: string; token: string }, key: string): Promise<NameResponse> {
   const headers = new Headers({ "Content-Type": "application/json" });
   // Solo hace falta para el nombre de quien administra.
-  if (/^[\x21-\x7e]+$/.test(key)) headers.set("Authorization", `Bearer ${key}`);
+  if (isKeyLike(key)) headers.set("Authorization", `Bearer ${key}`);
   const res = await fetch("/api/names", { method: "POST", headers, body: JSON.stringify(body) });
   if (!res.ok && ![400, 403, 409].includes(res.status)) throw new Error(`HTTP ${res.status}`);
   return res.json();
