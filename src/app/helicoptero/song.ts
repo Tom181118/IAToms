@@ -1,21 +1,45 @@
-/** Tema original en mi menor. Cada compás tiene 16 pasos; "-" es silencio. */
-export const BPM = 156;
+/** Cada compás tiene 16 pasos; "-" es silencio. */
 export const STEPS_PER_BAR = 16;
 
-type Bar = { root: string; chord: [string, string, string]; lead: string };
+type Bar = { root: string; chord: [string, string, string]; lead: string; /** Canto de pájaro al final. */ bird?: boolean };
 
-export const bars: Bar[] = [
-  { root: "E2", chord: ["E4", "G4", "B4"], lead: "E5 - - E5 G5 - B5 - A5 - G5 - F#5 - G5 -" },
-  { root: "E2", chord: ["E4", "G4", "B4"], lead: "E5 - - - B4 - D5 - E5 - - - - - - -" },
-  { root: "C2", chord: ["E4", "G4", "C5"], lead: "C5 - - C5 E5 - G5 - F#5 - E5 - D5 - E5 -" },
-  { root: "D2", chord: ["D4", "F#4", "A4"], lead: "F#5 - - - A5 - F#5 - D5 - - - - - - -" },
-  { root: "E2", chord: ["E4", "G4", "B4"], lead: "B5 - - B5 A5 - G5 - A5 - - A5 G5 - F#5 -" },
-  { root: "G2", chord: ["D4", "G4", "B4"], lead: "G5 - F#5 - G5 - A5 - B5 - - - D6 - - -" },
-  { root: "A2", chord: ["E4", "A4", "C5"], lead: "C6 - - B5 - - A5 - E5 - A5 - C6 - A5 -" },
-  { root: "B2", chord: ["D#4", "F#4", "B4"], lead: "B5 - - F#5 - - D#5 - F#5 G5 A5 B5 C6 B5 A5 F#5" },
-];
+export type Song = {
+  bpm: number;
+  bars: Bar[];
+  /** Timbres. */
+  lead: "pulse" | "flute";
+  arpeggio: "buzzy" | "marimba";
+  /** Ritmos de un compás: "x" suena. */
+  bass: string;
+  kick: string;
+  snare: string;
+  hat: string;
+  /** Tambores: grave (L), medio (M) y agudo (H). */
+  toms?: string;
+};
 
-export const TOTAL_STEPS = bars.length * STEPS_PER_BAR;
+/** Tema original de la ciudad, en mi menor. */
+export const citySong: Song = {
+  bpm: 156,
+  lead: "pulse",
+  arpeggio: "buzzy",
+  bass: "x-xxx-xxx-xxx-xx",
+  kick: "x--x--x-x--x--x-",
+  snare: "----x-------x--x",
+  hat: "x-x-x-x-x-x-x-x-",
+  bars: [
+    { root: "E2", chord: ["E4", "G4", "B4"], lead: "E5 - - E5 G5 - B5 - A5 - G5 - F#5 - G5 -" },
+    { root: "E2", chord: ["E4", "G4", "B4"], lead: "E5 - - - B4 - D5 - E5 - - - - - - -" },
+    { root: "C2", chord: ["E4", "G4", "C5"], lead: "C5 - - C5 E5 - G5 - F#5 - E5 - D5 - E5 -" },
+    { root: "D2", chord: ["D4", "F#4", "A4"], lead: "F#5 - - - A5 - F#5 - D5 - - - - - - -" },
+    { root: "E2", chord: ["E4", "G4", "B4"], lead: "B5 - - B5 A5 - G5 - A5 - - A5 G5 - F#5 -" },
+    { root: "G2", chord: ["D4", "G4", "B4"], lead: "G5 - F#5 - G5 - A5 - B5 - - - D6 - - -" },
+    { root: "A2", chord: ["E4", "A4", "C5"], lead: "C6 - - B5 - - A5 - E5 - A5 - C6 - A5 -" },
+    { root: "B2", chord: ["D#4", "F#4", "B4"], lead: "B5 - - F#5 - - D#5 - F#5 G5 A5 B5 C6 B5 A5 F#5" },
+  ],
+};
+
+export const totalSteps = (song: Song) => song.bars.length * STEPS_PER_BAR;
 
 const SEMITONES: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
@@ -26,29 +50,31 @@ export function frequency(note: string) {
   return 440 * 2 ** ((midi - 69) / 12);
 }
 
-const GALLOP = "x-xxx-xxx-xxx-xx";
-const KICK = "x--x--x-x--x--x-";
-const SNARE = "----x-------x--x";
+const TOMS: Record<string, number> = { L: 110, M: 165, H: 240 };
 
 export type StepNotes = {
   lead: number | null;
   arpeggio: number;
   bass: number | null;
+  tom: number | null;
   kick: boolean;
   snare: boolean;
   hat: boolean;
+  bird: boolean;
 };
 
-export function notesAt(step: number): StepNotes {
-  const bar = bars[Math.floor(step / STEPS_PER_BAR) % bars.length];
+export function notesAt(song: Song, step: number): StepNotes {
+  const bar = song.bars[Math.floor(step / STEPS_PER_BAR) % song.bars.length];
   const i = step % STEPS_PER_BAR;
   const lead = bar.lead.split(" ")[i];
   return {
     lead: lead === "-" ? null : frequency(lead),
     arpeggio: frequency(bar.chord[i % 3]),
-    bass: GALLOP[i] === "x" ? frequency(bar.root) * (i % 4 === 3 ? 2 : 1) : null,
-    kick: KICK[i] === "x",
-    snare: SNARE[i] === "x",
-    hat: i % 2 === 0,
+    bass: song.bass[i] === "x" ? frequency(bar.root) * (i % 4 === 3 ? 2 : 1) : null,
+    tom: TOMS[song.toms?.[i] ?? "-"] ?? null,
+    kick: song.kick[i] === "x",
+    snare: song.snare[i] === "x",
+    hat: song.hat[i] === "x",
+    bird: bar.bird === true && i === 12,
   };
 }

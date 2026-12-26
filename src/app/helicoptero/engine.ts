@@ -14,10 +14,16 @@ const GRAVITY = 1300;
 const LIFT = -380;
 const MARGIN = 60;
 
+/** Velocidad del nivel: con la que empieza y a la que se acerca sin llegar nunca. */
+export type Pace = { start: number; top: number };
+export const CITY_PACE: Pace = { start: 130, top: 260 };
+export const JUNGLE_PACE: Pace = { start: 185, top: 340 };
+
 export type Tower = { kind: Kind; x: number; center: number; gap: number; passed: boolean; removed: boolean };
 export type World = {
   /** Obstáculos que pueden salir en este nivel. */
   kinds: readonly Kind[];
+  pace: Pace;
   /** Tamaño de la nave actual. */
   hitbox: Hitbox;
   y: number;
@@ -34,8 +40,9 @@ export type World = {
   towers: Tower[];
 };
 
-export const createWorld = (kinds: readonly Kind[] = CITY_KINDS): World => ({
+export const createWorld = (kinds: readonly Kind[] = CITY_KINDS, pace = CITY_PACE): World => ({
   kinds,
+  pace,
   hitbox: DEFAULT_HITBOX,
   y: HEIGHT * 0.42,
   velocity: 0,
@@ -64,9 +71,9 @@ function hits(tower: Tower, depth: number, { halfWidth, halfHeight }: Hitbox) {
 }
 
 /** Sube rápido al principio y sigue apretando cada vez más despacio, sin volverse imposible. */
-export function difficulty(score: number) {
+export function difficulty(score: number, { start, top }: Pace = CITY_PACE) {
   const progress = 1 - Math.exp(-score / 30);
-  const speed = 130 + 130 * progress;
+  const speed = start + (top - start) * progress;
   return {
     speed,
     gap: 185 - 60 * progress,
@@ -97,7 +104,7 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 
 function nextTower(world: World, random: () => number): Tower {
   const last = world.towers.at(-1);
-  const { gap, maxShift, spacing } = difficulty(world.score);
+  const { gap, maxShift, spacing } = difficulty(world.score, world.pace);
   const min = MARGIN + gap / 2;
   const max = GROUND - MARGIN - gap / 2;
   const target = min + random() * (max - min);
@@ -121,7 +128,7 @@ export function step(world: World, random: () => number = Math.random) {
   if (world.crashed) return;
 
   const { halfWidth, halfHeight } = world.hitbox;
-  const dx = difficulty(world.score).speed * STEP;
+  const dx = difficulty(world.score, world.pace).speed * STEP;
   world.distance += dx;
   world.elapsed += STEP;
   world.sinceScore += STEP;

@@ -119,7 +119,7 @@ export function Game() {
   }, []);
 
   const resetGame = useCallback(() => {
-    worldRef.current = createWorld(levelRef.current.kinds);
+    worldRef.current = createWorld(levelRef.current.kinds, levelRef.current.pace);
     prepareShip();
     doubleRef.current = false;
     setDouble(false);
@@ -315,7 +315,7 @@ export function Game() {
     if (phaseRef.current !== "playing") {
       phaseRef.current = "playing";
       setPhase("playing");
-      sound.startMusic();
+      sound.startMusic(levelRef.current.song);
       // Solo al empezar: seguir con una vida extra es la misma partida.
       if (worldRef.current.distance === 0) {
         doubleRef.current = spendPowerUp(localStorage, "double");

@@ -40,9 +40,9 @@ test("subir sin parar acaba chocando con un obstáculo", () => {
 const seeds = [1, 42, 999, 123456, 77, 2024];
 test.each(levels.flatMap((level) => seeds.map((seed) => ({ ...level, seed }))))(
   "se puede jugar: un piloto automático pasa 200 obstáculos con todas las naves ($name, semilla $seed)",
-  ({ kinds, fleet, seed }) => {
+  ({ kinds, pace, fleet, seed }) => {
     const random = seeded(seed);
-    const world = createWorld(kinds);
+    const world = createWorld(kinds, pace);
     for (let i = 0; i < 80_000 && world.score < 200 && !world.crashed; i++) {
       world.hitbox = vehicleAt(fleet, world.score).hitbox ?? DEFAULT_HITBOX;
       const next = world.towers.find((t) => !t.passed);
@@ -72,6 +72,11 @@ test("la velocidad sube y los huecos se estrechan durante toda la partida", () =
     expect(difficulty(after).speed).toBeGreaterThan(difficulty(before).speed);
     expect(difficulty(after).gap).toBeLessThan(difficulty(before).gap);
   }
+});
+
+test("la Selva va más rápido que la Ciudad de principio a fin", () => {
+  const [city, jungle] = levels;
+  for (const score of [0, 10, 50, 200]) expect(difficulty(score, jungle.pace).speed).toBeGreaterThan(difficulty(score, city.pace).speed * 1.25);
 });
 
 test.each([[CITY_KINDS], [JUNGLE_KINDS]])("salen todos los obstáculos del nivel y nunca dos iguales seguidos", (levelKinds) => {

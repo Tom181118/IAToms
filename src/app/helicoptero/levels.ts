@@ -1,7 +1,10 @@
 import type { GameId } from "@/shared/games/config";
 import { isAdminMode } from "./admin";
+import { CITY_PACE, JUNGLE_PACE, type Pace } from "./engine";
 import { jungleFleet } from "./jungle-fleet";
+import { jungleSong } from "./jungle-song";
 import { CITY_KINDS, JUNGLE_KINDS, type Kind } from "./shapes";
+import { citySong, type Song } from "./song";
 import { type Vehicle, vehicles } from "./vehicles";
 
 export type Level = {
@@ -13,15 +16,26 @@ export type Level = {
   fleet: Vehicle[];
   /** Obstáculos que salen. */
   kinds: readonly Kind[];
+  pace: Pace;
+  song: Song;
   /** Nivel que hay que completar antes, y cuántas veces. */
   requires?: { level: Level; times: number };
 };
 
-const city: Level = { id: "ciudad", name: "Ciudad", ranking: "helicoptero", fleet: vehicles, kinds: CITY_KINDS };
+const city: Level = { id: "ciudad", name: "Ciudad", ranking: "helicoptero", fleet: vehicles, kinds: CITY_KINDS, pace: CITY_PACE, song: citySong };
 
 export const levels: Level[] = [
   city,
-  { id: "selva", name: "Selva", ranking: "helicoptero-selva", fleet: jungleFleet, kinds: JUNGLE_KINDS, requires: { level: city, times: 2 } },
+  {
+    id: "selva",
+    name: "Selva",
+    ranking: "helicoptero-selva",
+    fleet: jungleFleet,
+    kinds: JUNGLE_KINDS,
+    pace: JUNGLE_PACE,
+    song: jungleSong,
+    requires: { level: city, times: 2 },
+  },
 ];
 
 const LEVEL_KEY = "helicoptero:level";

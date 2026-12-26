@@ -1,6 +1,5 @@
-import { BPM, frequency, notesAt, TOTAL_STEPS } from "./song";
+import { frequency, notesAt, type Song, totalSteps } from "./song";
 
-const STEP_SECONDS = 60 / BPM / 4;
 const LOOKAHEAD = 0.15;
 
 /** Onda de pulso, el timbre típico de las consolas de 8 bits. */
@@ -55,10 +54,22 @@ export function createSynth(ctx: BaseAudioContext) {
   }
 
   return {
-    playStep(out: AudioNode, step: number, time: number) {
-      const notes = notesAt(step);
-      if (notes.lead) tone(out, "thin", notes.lead, notes.lead, time, 0.3, 0.26);
-      tone(out, "buzzy", notes.arpeggio, notes.arpeggio, time, 0.08, 0.12);
+    playStep(out: AudioNode, song: Song, step: number, time: number) {
+      const notes = notesAt(song, step);
+      if (notes.lead && song.lead === "pulse") tone(out, "thin", notes.lead, notes.lead, time, 0.3, 0.26);
+      if (notes.lead && song.lead === "flute") {
+        tone(out, "triangle", notes.lead * 0.97, notes.lead, time, 0.34, 0.24);
+        // El soplido.
+        noise(out, hiss, time, 0.05, 0.03);
+      }
+      if (song.arpeggio === "buzzy") tone(out, "buzzy", notes.arpeggio, notes.arpeggio, time, 0.08, 0.12);
+      else {
+        tone(out, "triangle", notes.arpeggio, notes.arpeggio, time, 0.14, 0.13);
+        // El golpe de la baqueta en la madera: dos octavas más arriba y muy corto.
+        tone(out, "triangle", notes.arpeggio * 4, notes.arpeggio * 4, time, 0.03, 0.06);
+      }
+      if (notes.tom) tone(out, "triangle", notes.tom * 1.5, notes.tom, time, 0.16, 0.32);
+      if (notes.bird) for (const delay of [0, 0.09, 0.18]) tone(out, "square", 1900, 2700, time + delay, 0.07, 0.035);
       if (notes.bass) tone(out, "triangle", notes.bass, notes.bass, time, 0.13, 0.42);
       if (notes.kick) tone(out, "triangle", 170, 45, time, 0.1, 0.5);
       if (notes.snare) noise(out, hiss, time, 0.12, 0.24);
@@ -108,7 +119,7 @@ export function createSound() {
     setMuted(muted: boolean) {
       master.gain.value = muted ? 0 : 0.9;
     },
-    startMusic() {
+    startMusic(song: Song) {
       stopMusic();
       const out = ctx.createGain();
       out.connect(master);
@@ -119,9 +130,9 @@ export function createSound() {
         // Si el temporizador se retrasó, sigue desde ahora en vez de amontonar notas.
         if (next < ctx.currentTime) next = ctx.currentTime + 0.02;
         while (next < ctx.currentTime + LOOKAHEAD) {
-          synth.playStep(out, step, next);
-          step = (step + 1) % TOTAL_STEPS;
-          next += STEP_SECONDS;
+          synth.playStep(out, song, step, next);
+          step = (step + 1) % totalSteps(song);
+          next += 60 / song.bpm / 4;
         }
       };
       schedule();
