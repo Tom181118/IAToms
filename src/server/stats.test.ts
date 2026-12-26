@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, test } from "vitest";
-import { isAdmin } from "./admin";
+import { isAdmin, parseHashes } from "./admin";
 import { createMemoryFile } from "./json-file";
 import { createStatsStore, dayIn } from "./stats";
 
@@ -44,4 +44,12 @@ test("solo entra quien trae una de las claves", () => {
   expect(ask("Bearer otra")).toBe(false);
   expect(ask("secreta")).toBe(false);
   expect(ask()).toBe(false);
+});
+
+test("sin claves configuradas, o mal escritas, no entra nadie", () => {
+  const hash = createHash("sha256").update("secreta").digest("hex");
+  const request = new Request("http://test", { headers: { authorization: "Bearer secreta" } });
+  expect(isAdmin(request, parseHashes(undefined))).toBe(false);
+  expect(isAdmin(request, parseHashes("mal,,"))).toBe(false);
+  expect(isAdmin(request, parseHashes(`mal, ${hash}`))).toBe(true);
 });

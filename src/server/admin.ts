@@ -1,13 +1,10 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
-/** Huellas de las claves de administración. Son largas y aleatorias, así que no se pueden deducir de aquí. Para anular una, se borra su línea. */
-const ADMIN_KEYS_SHA256 = [
-  "2a4608329dc3921c631fa93b965793510a5fa22b8d8f6b560d058f54b4fd5d92",
-  "6e880130014711fb136c6e48d9767a4b6011e9862f0b1e1636d9ade9c35970c8",
-];
+/** Huellas SHA-256 de las claves de administración, separadas por comas. Están en Vercel, no en el repo, que es público. Sin ellas no entra nadie. */
+export const parseHashes = (value = "") => value.split(",").map((hash) => hash.trim()).filter((hash) => /^[0-9a-f]{64}$/.test(hash));
 
 /** La petición trae una clave de administración en `Authorization: Bearer …`. */
-export function isAdmin(request: Request, expected: readonly string[] = ADMIN_KEYS_SHA256) {
+export function isAdmin(request: Request, expected = parseHashes(process.env.ADMIN_KEYS_SHA256)) {
   const key = /^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1];
   if (!key) return false;
   const digest = createHash("sha256").update(key.trim()).digest();
