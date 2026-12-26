@@ -95,8 +95,11 @@ function drawOvergrowth(rect: Rect) {
 /** Altura del centro de la nave para que se apoye en `floor`. */
 const parkedY = ({ rows, center }: Vehicle, floor: number) => floor - (rows.length - center.y);
 
+/** Altura de la nave parada en la pista del aeropuerto. */
+export const parkedOn = (ship: Vehicle) => parkedY(ship, APRON_Y + 16);
+
 /** Pantalla de inicio: la nave elegida espera en la pista del aeropuerto, que cambia con el nivel. */
-export function drawAirport(ctx: CanvasRenderingContext2D, top: number, level: Level, ship: Vehicle, time: number) {
+export function drawAirport(ctx: CanvasRenderingContext2D, top: number, level: Level, ship: Vehicle, time: number, pose: { x: number; y: number; tilt: -1 | 0 | 1 } = { x: 74, y: parkedOn(ship), tilt: 0 }) {
   const frame = Math.floor(time * 20);
   const rect = painter(ctx);
   ctx.setTransform(1, 0, 0, 1, 0, top);
@@ -121,7 +124,7 @@ export function drawAirport(ctx: CanvasRenderingContext2D, top: number, level: L
     const on = Math.floor(frame / 3) % 9 === i;
     rect(8 + i * 20, APRON_Y + 23, 2, 2, on ? COLORS.white : COLORS.glass);
   }
-  drawVehicle(ctx, ship, 74, parkedY(ship, APRON_Y + 16), 0, frame, false);
+  drawVehicle(ctx, ship, pose.x, pose.y, pose.tilt, frame, false);
 }
 
 const FLOOR_Y = 212;

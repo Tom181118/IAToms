@@ -10,9 +10,10 @@ import { isAdminMode, setAdminMode } from "./admin";
 import { CoinIcon } from "./coin-icon";
 import { addCoins, coinsFor } from "./coins";
 import { draw } from "./draw";
-import { clearTowers, createWorld, DEFAULT_HITBOX, lift, revive, STEP, step } from "./engine";
+import { clearTowers, createWorld, DEFAULT_HITBOX, glide, lift, revive, STEP, step } from "./engine";
 import { EXPLOSION_SECONDS } from "./explosion";
 import { InstallScreen } from "./install-screen";
+import { CURTAIN_SECONDS, drawCurtain, drawLanding, LANDING_SECONDS } from "./landing";
 import { addCompleted, goalOf, isUnlocked, type Level, levels, readCompleted, readLevel, saveLevel } from "./levels";
 import { LevelsScreen, MenuScreen, PixelButton, RankingScreen, ShopScreen } from "./menu";
 import { AdminScreen, NameScreen } from "./player-screens";
@@ -34,19 +35,21 @@ const INVITED_KEY = "helicoptero:invited";
 
 const SCREENS = ["menu", "shop", "levels", "ranking", "install", "name", "admin"] as const;
 type Screen = (typeof SCREENS)[number];
-type Phase = Screen | "ready" | "playing" | "exploding" | "over";
+type Phase = Screen | "ready" | "playing" | "exploding" | "over" | "landing" | "landed";
+/** Final de partida al que se puede volver desde otra pantalla. */
+type Ending = "over" | "landed";
 
 const isScreen = (phase: Phase): phase is Screen => SCREENS.some((screen) => screen === phase);
 
-/** Apunta el nivel como completado y devuelve lo que se le dice al jugador. */
+/** Apunta el nivel como completado y devuelve lo que falta para el siguiente, si seguía cerrado. */
 function completeLevel(level: Level) {
-  if (isAdminMode(localStorage)) return "¡Nivel completado!";
+  if (isAdminMode(localStorage)) return "";
   const next = levels.find(({ requires }) => requires?.level === level);
   const wasLocked = next && !isUnlocked(localStorage, next);
   addCompleted(localStorage, level);
-  if (!next?.requires || !wasLocked) return "¡Nivel completado!";
+  if (!next?.requires || !wasLocked) return "";
   if (isUnlocked(localStorage, next)) return `¡${next.name} desbloqueada!`;
-  return `¡Nivel completado! ${readCompleted(localStorage, level)}/${next.requires.times}`;
+  return `${next.name}: ${readCompleted(localStorage, level)}/${next.requires.times} para desbloquearla`;
 }
 
 export function Game() {
@@ -72,15 +75,16 @@ export function Game() {
   const [clearLeft, setClearLeft] = useState(0);
   const doubleRef = useRef(false);
   const [double, setDouble] = useState(false);
-  /** Aviso de nivel completado. */
-  const [notice, setNotice] = useState("");
+  /** Lo que se le dice al jugador al completar el nivel. */
+  const [progress, setProgress] = useState("");
+  const landingAt = useRef(0);
   /** Nave de la partida actual. Al despegar se gasta, así que ya no coincide con la del garaje. */
   const shipRef = useRef(vehicles[0]);
   const [startShip, setStartShip] = useState(vehicles[0]);
 
   /** Pantalla a la que vuelve el ranking. */
-  const [rankingFrom, setRankingFrom] = useState<"menu" | "over">("menu");
-  const [nameFrom, setNameFrom] = useState<"ranking" | "over">("ranking");
+  const [rankingFrom, setRankingFrom] = useState<"menu" | Ending>("menu");
+  const [nameFrom, setNameFrom] = useState<"ranking" | Ending>("ranking");
   const [name, setName] = useState("");
   const [admin, setAdmin] = useState(false);
   const [best, setBest] = useState(0);
@@ -126,7 +130,7 @@ export function Game() {
     setScore(0);
     setGameCoins(0);
     setClearLeft(0);
-    setNotice("");
+    setProgress("");
   }, [prepareShip]);
 
   useEffect(() => {
@@ -147,12 +151,6 @@ export function Game() {
       soundRef.current = null;
     };
   }, [refreshGarage, resetGame, sendBests]);
-
-  useEffect(() => {
-    if (!notice) return;
-    const hide = setTimeout(() => setNotice(""), 4000);
-    return () => clearTimeout(hide);
-  }, [notice]);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -235,17 +233,17 @@ export function Game() {
   }
 
   /** Cambia de pantalla sin reiniciar la partida: desde el choque aún se puede volver y usar una vida. */
-  function show(next: Screen | "over") {
+  function show(next: Screen | Ending) {
     phaseRef.current = next;
     setPhase(next);
   }
 
-  function showRanking(from: "menu" | "over") {
+  function showRanking(from: "menu" | Ending) {
     setRankingFrom(from);
     show("ranking");
   }
 
-  function askName(from: "ranking" | "over") {
+  function askName(from: "ranking" | Ending) {
     setNameFrom(from);
     show("name");
   }
@@ -297,18 +295,23 @@ export function Game() {
 
   function continueWithLife() {
     if (phaseRef.current !== "over" || !spendPowerUp(localStorage, "life")) return;
+    keepFlying();
+    refreshGarage();
+  }
+
+  /** La misma partida, desde los puntos que llevaba. */
+  function keepFlying() {
     revive(worldRef.current);
     phaseRef.current = "ready";
     setPhase("ready");
     wakeSound().upgrade();
-    refreshGarage();
   }
 
   const press = useCallback(() => {
     if (isScreen(phaseRef.current)) return;
     const sound = wakeSound();
-    // Los toques durante la explosión se ignoran para no reiniciar sin querer.
-    if (phaseRef.current === "exploding") return;
+    // Los toques durante la explosión o el aterrizaje se ignoran para no reiniciar sin querer.
+    if (phaseRef.current === "exploding" || phaseRef.current === "landing" || phaseRef.current === "landed") return;
     if (phaseRef.current === "over") {
       resetGame();
     }
@@ -355,6 +358,7 @@ export function Game() {
       previous = now;
       while (pending >= STEP) {
         pending -= STEP;
+        if (phaseRef.current === "landing") glide(world);
         if (phaseRef.current !== "playing") continue;
         const before = world.score;
         world.hitbox = shipFor(levelRef.current.fleet, before, shipRef.current).hitbox ?? DEFAULT_HITBOX;
@@ -367,7 +371,15 @@ export function Game() {
         }
         const { fleet } = levelRef.current;
         const goal = goalOf(levelRef.current);
-        if (before < goal && world.score >= goal) setNotice(completeLevel(levelRef.current));
+        if (before < goal && world.score >= goal) {
+          landingAt.current = now;
+          phaseRef.current = "landing";
+          setPhase("landing");
+          setScore(world.score);
+          setProgress(completeLevel(levelRef.current));
+          soundRef.current?.land();
+          continue;
+        }
         if (shipFor(fleet, world.score, shipRef.current) !== shipFor(fleet, before, shipRef.current)) soundRef.current?.upgrade();
         else if (earned > 0) soundRef.current?.coin();
       }
@@ -387,11 +399,21 @@ export function Game() {
         setPhase("over");
         finish(world.score);
       }
+      const landingAge = (now - landingAt.current) / 1000;
+      if (phaseRef.current === "landing" && landingAge >= LANDING_SECONDS) {
+        phaseRef.current = "landed";
+        setPhase("landed");
+        finish(world.score);
+      }
 
       const { top, bottom } = marginRef.current;
+      const landing = phaseRef.current === "landing" || phaseRef.current === "landed";
       if (phaseRef.current === "shop") drawHangar(ctx!, top + bottom, shipRef.current, now / 1000);
       else if (isScreen(phaseRef.current)) drawAirport(ctx!, top, levelRef.current, shipRef.current, now / 1000);
-      else draw(ctx!, top, world, levelRef.current, shipRef.current, now / 1000, crashAge, calm);
+      else if (landing && landingAge >= CURTAIN_SECONDS) {
+        drawLanding(ctx!, top, levelRef.current, shipFor(levelRef.current.fleet, world.score, shipRef.current), now / 1000, landingAge);
+      } else draw(ctx!, top, world, levelRef.current, shipRef.current, now / 1000, crashAge, calm);
+      if (landing) drawCurtain(ctx!, top, canvas!.height, landingAge);
       frame = requestAnimationFrame(loop);
     }
     frame = requestAnimationFrame(loop);
@@ -399,6 +421,23 @@ export function Game() {
   }, [finish]);
 
   const inMenu = isScreen(phase);
+
+  const recordStatus = admin ? (
+    <p className="text-[8px] leading-4 text-[#58f8d8]">Modo administrador: no cuenta para el ranking</p>
+  ) : (
+    best > 0 && (
+      <p role="status" className="text-[8px] leading-4 text-[#58f8d8] [overflow-wrap:anywhere]">
+        Récord: {best}
+        {name && <><br />{record === "sent" ? `En el ranking como ${name}` : record === "sending" ? "Guardando…" : "Sin conexión: se guardará más tarde"}</>}
+      </p>
+    )
+  );
+  const rankingButton = (from: Ending, className?: string) =>
+    !name && !admin && best > 0 ? (
+      <PixelButton className={className} onClick={() => askName(from)}>Guardar récord</PixelButton>
+    ) : (
+      <PixelButton className={className} onClick={() => showRanking(from)}>Ranking</PixelButton>
+    );
 
   return (
     <main
@@ -469,13 +508,8 @@ export function Game() {
           {garage.coins}
           {double && <span className="text-[#f8b800]">x2</span>}
         </p>
-        {!inMenu && clearLeft > 0 && (
+        {(phase === "ready" || phase === "playing") && clearLeft > 0 && (
           <p className="absolute top-20 left-1/2 w-max -translate-x-1/2 bg-black p-1.5 text-[10px] text-[#58f8d8]">Sin edificios {clearLeft}</p>
-        )}
-        {!inMenu && notice && (
-          <p role="status" className="absolute top-32 left-1/2 w-max max-w-[92%] -translate-x-1/2 border-4 border-[#f8b800] bg-black p-3 text-[10px] leading-5 text-[#f8b800]">
-            {notice}
-          </p>
         )}
         {(phase === "ready" || phase === "playing") && clearLeft === 0 && garage.stock.clear > 0 && (
           <PixelButton
@@ -493,6 +527,19 @@ export function Game() {
         {phase === "ready" && (
           <p className="absolute inset-x-4 bottom-1/4 text-xs leading-6">Toca la pantalla o pulsa espacio para volar</p>
         )}
+        {phase === "landed" && (
+          // Abajo, para que se vea la nave en la pista.
+          <div className="absolute inset-x-3 bottom-2 grid gap-2 border-4 border-[#f8b800] bg-black p-2.5">
+            <p className="text-xs leading-5 text-[#f8b800]">¡{level.name} completada!</p>
+            {progress && <p className="text-[10px] leading-4">{progress}</p>}
+            {recordStatus}
+            <PixelButton onClick={keepFlying}>Seguir volando</PixelButton>
+            <div className="grid grid-cols-2 gap-1.5">
+              {rankingButton("landed", "px-1 text-[8px] leading-4")}
+              <PixelButton className="px-1 text-[10px]" onClick={() => goTo("menu")}>Menú</PixelButton>
+            </div>
+          </div>
+        )}
         {phase === "over" && (
           <div className="absolute inset-0 grid place-content-center">
             <div className="grid gap-4 border-4 border-white bg-black px-4 py-5">
@@ -500,27 +547,14 @@ export function Game() {
               <p className="flex items-center justify-center gap-2 text-xs text-[#f8b800]">
                 <CoinIcon />+{gameCoins} {gameCoins === 1 ? "moneda" : "monedas"}
               </p>
-              {admin ? (
-                <p className="text-[8px] leading-4 text-[#58f8d8]">Modo administrador: no cuenta para el ranking</p>
-              ) : (
-                best > 0 && (
-                  <p role="status" className="text-[8px] leading-4 text-[#58f8d8] [overflow-wrap:anywhere]">
-                    Récord: {best}
-                    {name && <><br />{record === "sent" ? `En el ranking como ${name}` : record === "sending" ? "Guardando…" : "Sin conexión: se guardará más tarde"}</>}
-                  </p>
-                )
-              )}
+              {recordStatus}
               <p className="text-[10px] leading-5">Toca para volver a jugar</p>
               {garage.stock.life > 0 && (
                 <PixelButton onClick={continueWithLife} className="flex items-center justify-center gap-2">
                   <PowerIcon id="life" className="size-4" /> Usar vida ({garage.stock.life})
                 </PixelButton>
               )}
-              {!name && !admin && best > 0 ? (
-                <PixelButton onClick={() => askName("over")}>Guardar récord</PixelButton>
-              ) : (
-                <PixelButton onClick={() => showRanking("over")}>Ranking</PixelButton>
-              )}
+              {rankingButton("over")}
               <PixelButton onClick={() => goTo("menu")}>Menú</PixelButton>
             </div>
           </div>

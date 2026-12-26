@@ -100,6 +100,16 @@ export function revive(world: World) {
   }
 }
 
+/** Vuelo solo tras completar el nivel: sin obstáculos ni choques, la nave se endereza y sigue recto. */
+export function glide(world: World) {
+  world.crashed = false;
+  world.velocity = 0;
+  world.y += (HEIGHT * 0.42 - world.y) * 0.02;
+  world.distance += difficulty(world.score, world.pace).speed * STEP;
+  world.sinceScore += STEP;
+  for (const tower of world.towers) tower.removed = true;
+}
+
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 function nextTower(world: World, random: () => number): Tower {

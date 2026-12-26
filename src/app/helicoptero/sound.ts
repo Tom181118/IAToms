@@ -84,6 +84,16 @@ export function createSynth(ctx: BaseAudioContext) {
         tone(out, "square", hz, hz, time + i * 0.06, 0.14, 0.12);
       });
     },
+    playLanding(out: AudioNode, time: number) {
+      ["G4", "C5", "E5", "G5", "E5", "G5", "C6"].forEach((note, i) => {
+        const start = time + [0, 0.13, 0.26, 0.39, 0.65, 0.78, 0.91][i];
+        const hz = frequency(note);
+        tone(out, "thin", hz, hz, start, i === 6 ? 0.9 : 0.2, 0.24);
+        tone(out, "triangle", hz / 2, hz / 2, start, i === 6 ? 0.9 : 0.2, 0.3);
+      });
+      // Las ruedas al tocar la pista.
+      for (const delay of [0, 0.12]) noise(out, hiss, time + 2.9 + delay, 0.09, 0.14);
+    },
     playCoin(out: AudioNode, time: number) {
       tone(out, "square", frequency("A5"), frequency("A5"), time, 0.06, 0.1);
       tone(out, "square", frequency("D6"), frequency("D6"), time + 0.06, 0.2, 0.1);
@@ -150,6 +160,10 @@ export function createSound() {
     explode() {
       stopMusic();
       synth.playExplosion(master, ctx.currentTime);
+    },
+    land() {
+      stopMusic();
+      synth.playLanding(master, ctx.currentTime);
     },
     pause() {
       if (ctx.state === "running") void ctx.suspend().catch(() => {});
