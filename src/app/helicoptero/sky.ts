@@ -140,7 +140,7 @@ function disc(ctx: CanvasRenderingContext2D, x: number, y: number, radius: numbe
   }
 }
 
-export function drawMoon(ctx: CanvasRenderingContext2D, x: number, y: number) {
+function drawMoon(ctx: CanvasRenderingContext2D, x: number, y: number) {
   disc(ctx, x, y, 10, COLORS.yellow);
   ctx.fillStyle = COLORS.orange;
   ctx.fillRect(x - 5, y - 5, 4, 3);

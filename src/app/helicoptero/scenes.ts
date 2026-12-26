@@ -1,6 +1,6 @@
 import { drawJungle, drawOverhang } from "./jungle";
 import type { Level } from "./levels";
-import { drawMoon, drawSky, DUSK, SCREEN_HEIGHT, SCREEN_WIDTH } from "./sky";
+import { drawSky, DUSK, SCREEN_HEIGHT, SCREEN_WIDTH } from "./sky";
 import { COLORS } from "./sprites";
 import { drawVehicle, type Vehicle } from "./vehicles";
 
@@ -101,7 +101,6 @@ export function drawAirport(ctx: CanvasRenderingContext2D, top: number, level: L
   const rect = painter(ctx);
   ctx.setTransform(1, 0, 0, 1, 0, top);
   drawSky(ctx, DUSK, frame);
-  drawMoon(ctx, 38, 48);
   const inJungle = level.id === "selva";
   if (inJungle) drawJungle(ctx, DUSK, 0, frame, 20);
   drawTerminal(rect);

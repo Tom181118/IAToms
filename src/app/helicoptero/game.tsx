@@ -17,6 +17,7 @@ import { buyPowerUp, CLEAR_SECONDS, EMPTY_STOCK, type PowerUp, spendPowerUp } fr
 import { drawAirport, drawHangar } from "./scenes";
 import { type Garage, readGarage, spendShip, takeShip } from "./shop";
 import { marginsFor, MAX_BOTTOM, MAX_TOP, SCREEN_HEIGHT, SCREEN_WIDTH } from "./sky";
+import { Splash } from "./splash";
 import { createSound, type Sound } from "./sound";
 import { shipFor, type Vehicle, vehicles } from "./vehicles";
 
@@ -438,6 +439,7 @@ export function Game() {
         </button>
         </div>
       </div>
+      <Splash />
     </main>
   );
 }

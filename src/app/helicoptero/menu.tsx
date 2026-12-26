@@ -3,6 +3,7 @@ import { Leaderboard } from "@/shared/games/leaderboard";
 import { cn } from "@/shared/lib/cn";
 import { CoinIcon } from "./coin-icon";
 import { type Level, levels } from "./levels";
+import { Logo } from "./logo";
 import { PowerIcon } from "./power-icon";
 import { type PowerUp, powerUps } from "./powerups";
 import type { Garage } from "./shop";
@@ -38,8 +39,8 @@ export function MenuScreen({
   extra: { label: string; onClick: () => void } | null;
 }) {
   return (
-    <div className="absolute inset-0 flex flex-col justify-between px-6 pt-[30%] pb-3">
-      <h1 className="text-xl text-[#f8b800]">Helicóptero</h1>
+    <div className="absolute inset-0 flex flex-col justify-between px-6 pt-14 pb-3">
+      <Logo />
       <nav className="grid gap-1.5" aria-label="Menú del juego">
         <PixelButton onClick={onPlay}>Inicio</PixelButton>
         <PixelButton onClick={onShop}>Tienda</PixelButton>

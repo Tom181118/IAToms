@@ -175,7 +175,8 @@ export function shipFor(fleet: Vehicle[], score: number, start: Vehicle) {
 type Pixel = Point & { color: string };
 const cache = new Map<Vehicle, Pixel[]>();
 
-function pixelsOf(vehicle: Vehicle) {
+/** Píxeles del dibujo, relativos a su centro. */
+export function pixelsOf(vehicle: Vehicle) {
   let pixels = cache.get(vehicle);
   if (!pixels) {
     pixels = vehicle.rows.flatMap((row, y) =>

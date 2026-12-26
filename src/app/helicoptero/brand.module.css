@@ -1,0 +1,120 @@
+/* Logo y portada de carga. Todo se mueve a saltos, como en 8 bits. */
+.logo {
+  display: grid;
+  justify-items: center;
+}
+.emblem {
+  width: min(70cqw, 30cqh);
+}
+.name {
+  position: relative;
+  margin-top: -0.35em;
+  font-size: min(7.4cqw, 3.6cqh);
+  line-height: 1.3;
+  color: #fcfcfc;
+  -webkit-text-stroke: 0.42em #0b0b14;
+  paint-order: stroke fill;
+  text-shadow: 0 0.22em 0 #0b0b14;
+}
+/* El degradado va encima, en otra capa, para que el borde negro no lo tape. */
+.name::after {
+  content: attr(data-name);
+  position: absolute;
+  inset: 0;
+  color: transparent;
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+  background: linear-gradient(#fcf080 0 38%, #f8b800 38% 58%, #f87858 58% 78%, #d82800 78%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+.splash {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 18px;
+  overflow: hidden;
+  font-size: 10px;
+  background: linear-gradient(#10105c 0 55%, #4428bc 55% 75%, #940084 75% 88%, #f87858 88%);
+  transition: opacity 0.3s;
+}
+.leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+.stars {
+  position: absolute;
+  inset: 0 -240px 45% 0;
+  background:
+    radial-gradient(#fcfcfc 1.5px, #0000 2px) 0 0 / 120px 96px,
+    radial-gradient(#8c9cc8 1.5px, #0000 2px) 50px 40px / 80px 120px;
+  animation: drift 2.2s steps(30) both;
+}
+.flight {
+  position: relative;
+  width: min(56cqw, 260px);
+  animation: depart 0.55s 1.55s steps(11) both;
+}
+.flight svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.bar {
+  position: relative;
+  width: min(56cqw, 260px);
+  height: 22px;
+  border: 4px solid #fcfcfc;
+  background: #0b0b14;
+  padding: 2px;
+}
+.fill {
+  height: 100%;
+  background: repeating-linear-gradient(90deg, #f8b800 0 calc(10% - 2px), #0b0b14 calc(10% - 2px) 10%);
+  animation: load 1.4s 0.1s steps(10) both;
+}
+.splash p {
+  position: relative;
+}
+.city {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 22%;
+}
+
+.hover {
+  animation: hover 0.8s steps(2, jump-none) infinite alternate;
+}
+.bladeA {
+  animation: blink 0.12s steps(1) infinite;
+}
+.bladeB {
+  animation: blink 0.12s -0.06s steps(1) infinite;
+}
+
+@keyframes blink {
+  50% { opacity: 0; }
+}
+@keyframes hover {
+  to { transform: translateY(-2px); }
+}
+@keyframes load {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}
+@keyframes depart {
+  to { transform: translate(100cqw, -30cqh); }
+}
+@keyframes drift {
+  to { transform: translateX(-240px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hover, .bladeA, .bladeB, .flight, .stars { animation: none; }
+  .bladeB { opacity: 0; }
+}
