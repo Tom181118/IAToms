@@ -265,12 +265,13 @@ export function Game() {
     goTo("levels");
   }
 
-  function playLevel(next: Level) {
+  /** Vuelve al menú, que ya muestra el aeropuerto de ese nivel. */
+  function chooseLevel(next: Level) {
     saveLevel(localStorage, next);
     levelRef.current = next;
     setLevel(next);
     refreshGarage();
-    goTo("ready");
+    goTo("menu");
   }
 
   function chooseShip(ship: Vehicle) {
@@ -430,6 +431,7 @@ export function Game() {
         )}
         {phase === "menu" && (
           <MenuScreen
+            level={level}
             onPlay={() => goTo("ready")}
             onShop={() => goTo("shop")}
             onLevels={() => goTo("levels")}
@@ -461,7 +463,7 @@ export function Game() {
             onBack={() => goTo("menu")}
           />
         )}
-        {phase === "levels" && <LevelsScreen admin={admin} current={level} onPlay={playLevel} onAdmin={() => goTo("admin")} onBack={() => goTo("menu")} />}
+        {phase === "levels" && <LevelsScreen admin={admin} current={level} onChoose={chooseLevel} onAdmin={() => goTo("admin")} onBack={() => goTo("menu")} />}
         <p className="absolute top-4 left-2 flex items-center gap-1 bg-black p-1.5 text-xs" aria-label={`${garage.coins} monedas`}>
           <CoinIcon />
           {garage.coins}

@@ -26,12 +26,14 @@ export function PixelButton({ className, ...props }: ComponentProps<"button">) {
 }
 
 export function MenuScreen({
+  level,
   onPlay,
   onShop,
   onLevels,
   onRanking,
   extra,
 }: {
+  level: Level;
   onPlay: () => void;
   onShop: () => void;
   onLevels: () => void;
@@ -41,7 +43,10 @@ export function MenuScreen({
 }) {
   return (
     <div className="absolute inset-0 flex flex-col justify-between px-6 pt-14 pb-3">
-      <Logo />
+      <div className="grid gap-2">
+        <Logo />
+        <p className="text-[10px]">Nivel: <span className="text-[#58f8d8]">{level.name}</span></p>
+      </div>
       <nav className="grid gap-1.5" aria-label="Menú del juego">
         <PixelButton onClick={onPlay}>Inicio</PixelButton>
         <PixelButton onClick={onShop}>Tienda</PixelButton>
@@ -211,13 +216,13 @@ export function ShopScreen({
 export function LevelsScreen({
   admin,
   current,
-  onPlay,
+  onChoose,
   onAdmin,
   onBack,
 }: {
   admin: boolean;
   current: Level;
-  onPlay: (level: Level) => void;
+  onChoose: (level: Level) => void;
   onAdmin: () => void;
   onBack: () => void;
 }) {
@@ -235,7 +240,7 @@ export function LevelsScreen({
                 aria-pressed={level === current}
                 disabled={locked}
                 aria-describedby={locked ? `requisito-${level.id}` : undefined}
-                onClick={() => onPlay(level)}
+                onClick={() => onChoose(level)}
                 className={cn("flex items-center justify-center gap-2", level === current && "border-[#f8b800] text-[#f8b800]")}
               >
                 {locked && <Lock size={14} aria-label="Bloqueado" />}
