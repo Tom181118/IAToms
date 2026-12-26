@@ -1,7 +1,7 @@
 /** Cada compás tiene 16 pasos; "-" es silencio. */
 export const STEPS_PER_BAR = 16;
 
-type Bar = { root: string; chord: [string, string, string]; lead: string; /** Canto de pájaro al final. */ bird?: boolean };
+type Bar = { root: string; chord: [string, string, string]; lead: string };
 
 export type Song = {
   bpm: number;
@@ -9,6 +9,8 @@ export type Song = {
   /** Timbres. */
   lead: "pulse" | "flute";
   arpeggio: "buzzy" | "marimba";
+  /** Qué nota del acorde (0, 1 o 2) suena en cada paso. */
+  chordRhythm: string;
   /** Ritmos de un compás: "x" suena. */
   bass: string;
   kick: string;
@@ -23,6 +25,7 @@ export const citySong: Song = {
   bpm: 156,
   lead: "pulse",
   arpeggio: "buzzy",
+  chordRhythm: "0120120120120120",
   bass: "x-xxx-xxx-xxx-xx",
   kick: "x--x--x-x--x--x-",
   snare: "----x-------x--x",
@@ -54,13 +57,12 @@ const TOMS: Record<string, number> = { B: 72, L: 110, M: 165, H: 240 };
 
 export type StepNotes = {
   lead: number | null;
-  arpeggio: number;
+  arpeggio: number | null;
   bass: number | null;
   tom: { hz: number; soft: boolean } | null;
   kick: boolean;
   snare: boolean;
   hat: boolean;
-  bird: boolean;
 };
 
 export function notesAt(song: Song, step: number): StepNotes {
@@ -72,12 +74,11 @@ export function notesAt(song: Song, step: number): StepNotes {
   const tomHz = TOMS[tom.toUpperCase()];
   return {
     lead: lead === "-" ? null : frequency(lead),
-    arpeggio: frequency(bar.chord[i % 3]),
+    arpeggio: song.chordRhythm[i] === "-" ? null : frequency(bar.chord[Number(song.chordRhythm[i])]),
     bass: song.bass[i] === "x" ? frequency(bar.root) * (i % 4 === 3 ? 2 : 1) : null,
     tom: tomHz ? { hz: tomHz, soft: tom !== tom.toUpperCase() } : null,
     kick: song.kick[i] === "x",
     snare: song.snare[i] === "x",
     hat: song.hat[i] === "x",
-    bird: bar.bird === true && i === 12,
   };
 }

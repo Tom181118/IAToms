@@ -58,23 +58,21 @@ export function createSynth(ctx: BaseAudioContext) {
       const notes = notesAt(song, step);
       if (notes.lead && song.lead === "pulse") tone(out, "thin", notes.lead, notes.lead, time, 0.3, 0.26);
       if (notes.lead && song.lead === "flute") {
-        tone(out, "triangle", notes.lead * 0.97, notes.lead, time, 0.34, 0.24);
-        // El soplido.
-        noise(out, hiss, time, 0.05, 0.03);
+        tone(out, "triangle", notes.lead, notes.lead, time, 0.55, 0.3);
+        tone(out, "thin", notes.lead, notes.lead, time, 0.3, 0.07);
       }
-      if (song.arpeggio === "buzzy") tone(out, "buzzy", notes.arpeggio, notes.arpeggio, time, 0.08, 0.12);
-      else {
-        tone(out, "triangle", notes.arpeggio, notes.arpeggio, time, 0.14, 0.1);
+      if (notes.arpeggio && song.arpeggio === "buzzy") tone(out, "buzzy", notes.arpeggio, notes.arpeggio, time, 0.08, 0.12);
+      if (notes.arpeggio && song.arpeggio === "marimba") {
+        tone(out, "triangle", notes.arpeggio, notes.arpeggio, time, 0.3, 0.2);
         // El golpe de la baqueta en la madera: dos octavas más arriba y muy corto.
-        tone(out, "triangle", notes.arpeggio * 4, notes.arpeggio * 4, time, 0.03, 0.06);
+        tone(out, "triangle", notes.arpeggio * 4, notes.arpeggio * 4, time, 0.04, 0.06);
       }
       if (notes.tom) {
         const { hz, soft } = notes.tom;
-        tone(out, "triangle", hz * 1.7, hz, time, soft ? 0.1 : 0.22, soft ? 0.19 : 0.42);
+        tone(out, "triangle", hz * 1.7, hz, time, soft ? 0.1 : 0.22, soft ? 0.18 : 0.34);
         // El golpe de la mano en el cuero.
         if (!soft) noise(out, crunch, time, 0.03, 0.12);
       }
-      if (notes.bird) for (const delay of [0, 0.09, 0.18]) tone(out, "square", 1900, 2700, time + delay, 0.07, 0.035);
       if (notes.bass) tone(out, "triangle", notes.bass, notes.bass, time, 0.13, 0.42);
       if (notes.kick) tone(out, "triangle", 170, 45, time, 0.1, 0.5);
       if (notes.snare) noise(out, hiss, time, 0.12, 0.24);

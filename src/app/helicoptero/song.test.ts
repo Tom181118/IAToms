@@ -8,7 +8,7 @@ test("cada nivel tiene su música", () => expect(new Set(songs).size).toBe(level
 
 test.each(songs)("cada compás tiene 16 pasos", (song) => {
   for (const bar of song.bars) expect(bar.lead.split(" ")).toHaveLength(STEPS_PER_BAR);
-  for (const rhythm of [song.bass, song.kick, song.snare, song.hat, ...(song.toms ?? [])]) expect(rhythm).toHaveLength(STEPS_PER_BAR);
+  for (const rhythm of [song.chordRhythm, song.bass, song.kick, song.snare, song.hat, ...(song.toms ?? [])]) expect(rhythm).toHaveLength(STEPS_PER_BAR);
 });
 
 test.each(songs)("todas las notas son válidas y audibles", (song) => {
